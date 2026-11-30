@@ -141,6 +141,7 @@ function defaultAccountState() {
     wallet: null,
     relay: null,
     featureFlags: null,
+    managedRelayOptInUserId: "",
     relayManagedKeyEncrypted: "",
     device: null,
     session: null,
@@ -240,6 +241,7 @@ function sanitizeAccountState(state = readAccountState(), extra = {}) {
     entitlements: Array.isArray(state.entitlements) ? state.entitlements : [],
     wallet: normalizeWallet(state.wallet),
     relay: normalizeRelayMetadata(state.relay),
+    managedRelayOptedIn: authenticated && hasManagedRelayConsent(state),
     featureFlags: normalizeAccountFeatureFlags(state.featureFlags, state.relay, state.wallet),
     device: state.device || null,
     enterprise: state.enterprise ? {
@@ -376,6 +378,7 @@ function clearInvalidAccountSession(error) {
     wallet: null,
     relay: null,
     featureFlags: null,
+    managedRelayOptInUserId: "",
     relayManagedKeyEncrypted: "",
     device: null,
     session: null,
@@ -423,6 +426,7 @@ async function applyAccountPayload(payload = {}, tokens = {}, expectedEpoch = ac
     device: payload.device || (identityChanged ? null : state.device) || null,
     session,
     enterprise: identityChanged ? null : state.enterprise,
+    managedRelayOptInUserId: identityChanged ? "" : state.managedRelayOptInUserId || "",
     relayManagedKeyEncrypted: identityChanged ? "" : state.relayManagedKeyEncrypted,
     lastVerifiedAt: Date.now(),
   });
@@ -1267,13 +1271,42 @@ function isManagedRelayTarget(rawUrl) {
 async function managedRelayKey() {
   const expectedEpoch = accountLifecycleEpoch;
   const state = readAccountState();
+  if (!hasManagedRelayConsent(state)) return "";
   if (state.relay?.status !== "active" || state.relay?.managed !== true) return "";
   const key = await decryptSecret(state.relayManagedKeyEncrypted);
   assertCurrentAccountLifecycle(expectedEpoch);
-  if (readAccountState().relayManagedKeyEncrypted !== state.relayManagedKeyEncrypted) {
+  const current = readAccountState();
+  if (!hasManagedRelayConsent(current)) return "";
+  if (current.relayManagedKeyEncrypted !== state.relayManagedKeyEncrypted) {
     throw new AccountRequestError("受管极鑫密钥已变更，请重试", { status: 409, code: "MANAGED_RELAY_KEY_CHANGED" });
   }
   return key;
+}
+
+function hasManagedRelayConsent(state) {
+  const id = String(state.user?.id || "");
+  return !!id && state.managedRelayOptInUserId === id &&
+    normalizeAccountFeatureFlags(state.featureFlags, state.relay, state.wallet).relayManagedConfig === true;
+}
+
+function setManagedRelayOptIn({ enabled, accountId } = {}) {
+  const state = readAccountState();
+  const id = String(state.user?.id || "");
+  if (typeof enabled !== "boolean" || !id || accountId !== id ||
+      (!accessToken && !state.session?.refreshTokenEncrypted)) {
+    throw new AccountRequestError("账号状态已变化", { status: 409, code: "MANAGED_RELAY_ACCOUNT_CHANGED" });
+  }
+  if (enabled) {
+    requireAccountFeature("relayManagedConfig", "RELAY_MANAGED_CONFIG_DISABLED");
+    if (state.relay?.managed !== true || state.relay?.status !== "active") {
+      throw new AccountRequestError("受管极鑫暂不可用", { status: 409, code: "MANAGED_RELAY_UNAVAILABLE" });
+    }
+    if (state.enterprise && state.enterprise.mode !== "host" &&
+        state.enterprise.workspaceTokenEncrypted && Number(state.enterprise.expiresAt) > Date.now()) {
+      throw new AccountRequestError("由企业网关管理", { status: 403, code: "MANAGED_RELAY_ENTERPRISE_LOCKED" });
+    }
+  }
+  return sanitizeAccountState(writeAccountState({ managedRelayOptInUserId: enabled ? id : "" }));
 }
 
 async function prepareManagedRelayRequest(rawUrl, headers = {}) {
@@ -1285,7 +1318,10 @@ async function prepareManagedRelayRequest(rawUrl, headers = {}) {
     const value = String(nextHeaders[key] || "").trim();
     return value && !value.includes(WANJUAN_MANAGED_RELAY_PLACEHOLDER);
   });
-  if (hasExplicitCredential) return { headers: nextHeaders, managed: false };
+  if (hasExplicitCredential || !usesPlaceholder) return { headers: nextHeaders, managed: false };
+  if (!hasManagedRelayConsent(readAccountState())) {
+    throw new AccountRequestError("请先在“模型与连接”中启用极鑫托管连接", { status: 403, code: "MANAGED_RELAY_OPT_IN_REQUIRED" });
+  }
   const key = await managedRelayKey();
   if (!key) {
     if (usesPlaceholder) throw new AccountRequestError("受管极鑫密钥暂不可用，请前往“我的账号”重新验证", { status: 401, code: "MANAGED_RELAY_KEY_UNAVAILABLE" });
@@ -1316,6 +1352,7 @@ async function requestWithManagedRelayRetry(rawUrl, rawHeaders, performRequest) 
   let request = await prepareManagedRelayRequest(rawUrl, rawHeaders);
   let response = await performRequest(request.headers);
   if (!request.managed || Number(response?.status || 0) !== 401) return response;
+  if (!hasManagedRelayConsent(readAccountState())) return response;
   await refreshManagedRelayCredential();
   request = await prepareManagedRelayRequest(rawUrl, rawHeaders);
   return performRequest(request.headers);
@@ -1465,6 +1502,7 @@ async function logoutAccount() {
     wallet: null,
     relay: null,
     featureFlags: null,
+    managedRelayOptInUserId: "",
     relayManagedKeyEncrypted: "",
     device: null,
     session: null,
@@ -2352,6 +2390,7 @@ module.exports = {
   normalizeAccountEmail,
   normalizeAccountFeatureFlags,
   prepareManagedRelayRequest,
+  setManagedRelayOptIn,
   publishEnterpriseGatewayConfig,
   proxyEnterpriseRequest,
   proxyEnterpriseUpload,

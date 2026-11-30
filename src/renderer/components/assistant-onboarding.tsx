@@ -10,11 +10,17 @@ import {AssistantArchivePreview} from './assistant-archive-preview';
 import {AssistantAttachments,AssistantAttachmentStatus} from './assistant-attachments';
 import {AssistantMediaPreview} from './assistant-media-preview';
 import {AssistantGettingStarted} from './assistant-getting-started';
-import {AssistantServiceSetup} from './assistant-service-setup';
+import {AssistantConfigurationCard} from './assistant-configuration-card';
+import {AssistantNodeDiagnosisCard} from './assistant-node-diagnosis-card';
+import {AssistantRelayImport} from './assistant-relay-import';
+import {guideCopy,matchGuideQuestion,openAppGuide,type GuideTopic} from '../lib/app-guide';
+import {useAssistantNodeDiagnosis} from '../hooks/useAssistantNodeDiagnosis';
+import type {NodeFailureRef} from '../lib/assistant-node-diagnosis';
+import {useAssistantConfigurationChat} from '../hooks/useAssistantConfigurationChat';
+import {assistantChatIntent,subscribeAssistantConfiguration} from '../lib/assistant-chat-actions';
 import {AssistantDiagnosis} from './assistant-diagnosis';
 import {useAssistantAvatar} from '../hooks/useAssistantAvatar';
 import {assistantInterfaceCopy} from '../lib/assistant-interface-copy';
-import type {AssistantServiceDraft} from '../lib/assistant-interface';
 import {appendAssistantExample} from '../lib/assistant-getting-started';
 import {assistantHistoryCopy,assistantSessionMatches} from '../lib/assistant-history';
 import {useAssistantHistory} from '../hooks/useAssistantHistory';
@@ -28,7 +34,7 @@ import {assistantCanvasCopy,assistantCanvasError,assistantCanvasPostCommitNotice
 import { BookOpenText, ExternalLink, Link2, MessageSquare, Paperclip, Send, Settings2, ShieldCheck, Sparkles, Wrench, X, MoreHorizontal, Plus, Maximize2, Minimize2, Users, ChevronLeft } from "lucide-react";
 import { assistantChatFailureMessage, assistantMessageOrigin, assistantMessageOriginLabel, assistantLastOperationReceipt, assistantNavigationUnconfirmedNotice, assistantNavigationRejectedNotice, assistantNodeSubmissionNotice, assistantNodeUncertainNotice, assistantPreferenceUncertainNotice, buildAssistantFailureSummary, buildAssistantLocalDiagnosis, buildAssistantTypedDiagnosis, buildAssistantSelectedTaskResponse, clampAssistantLauncherPosition, readAssistantLauncherPosition, writeAssistantLauncherPosition, clearAssistantProposals, consumeAssistantNavigationProposal, containsLikelyAssistantSecret, isAssistantDiagnosticDraft, isValidAssistantNodeContent, isValidAssistantPreferenceProposal, markAssistantSessionBoundary, parseAssistantReply, shouldOfferAssistantOnboarding, type AssistantAction, type AssistantCanvasAction, type AssistantMessage, type AssistantNavigationAction, type AssistantPreferenceProposal } from "../lib/assistant-onboarding";
 import { assistantPreferenceLabel, assistantPreferenceVisuallyApplied, formatAssistantAppearanceState, formatAssistantAutoDownloadState, parseAssistantPreferenceIntent, type AssistantTheme, type AssistantLanguage } from "../lib/assistant-preferences";
-import { subscribeAssistantTaskInspection } from "../lib/assistant-task-inspection";
+import { subscribeAssistantTaskInspection,subscribeAssistantDiagnosis } from "../lib/assistant-task-inspection";
 import { useAssistantWorkspace } from "../hooks/useAssistantWorkspace";
 import {WanJuanAgentConfigPanel} from './agent-config-panel';
 import {assistantWorkspaceTaskLabel} from '../lib/assistant-workspace-task-copy';
@@ -87,13 +93,17 @@ const copy = {
   },
 };
 
-export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady = ready, settingsUnavailable = false, hasConfiguration, language, themeMode, autoDownloadGeneratedResults, canSetPreference, canNavigateLocal, onNavigationNotice, activeView, activeSettingsTab, projectId, projectName, getCanvasNodePlacement, onOpenSetup, onOpenModels, onOpenAgents, onOpenResources, onOpenCanvas, onOpenWorkspace, onOpenAccount, onOpenAppearance, onPrepareService, workbench: workbenchRequested = false, onOpenRoles, agentWorkspace, getCanvasPlanController, onCanvasPlanApplied }: {
+export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady = ready, settingsUnavailable = false, hasConfiguration, language, themeMode, autoDownloadGeneratedResults, canSetPreference, canNavigateLocal, onNavigationNotice, activeView, activeSettingsTab, projectId, projectName, getCanvasNodePlacement, onOpenSetup, onOpenModels, onOpenAgents, onOpenResources, onOpenCanvas, onOpenWorkspace, onOpenAccount, onOpenAppearance, configurationOwner, launcherHost, taskDrawerOpen=false, onCloseTaskDrawer, readFailedNodeTask, workbench: workbenchRequested = false, onOpenRoles, agentWorkspace, getCanvasPlanController, onCanvasPlanApplied }: {
   ready: boolean; tasksReady?: boolean; navigationReady?: boolean; settingsUnavailable?: boolean; hasConfiguration: boolean; language: string; activeView: string; activeSettingsTab: string; projectId: string; projectName: string;
   themeMode?: string; autoDownloadGeneratedResults?: boolean; canSetPreference?: boolean;
   canNavigateLocal?: boolean; onNavigationNotice?: (message:string) => void;
   getCanvasNodePlacement?: (projectId:string)=>{x:number;y:number}|null;
   onOpenSetup: () => void; onOpenModels: () => void; onOpenAgents: () => void; onOpenResources: () => void; onOpenCanvas: () => void; onOpenWorkspace: () => void; onOpenAccount: () => void; onOpenAppearance: () => void;
-  onPrepareService?:(input:AssistantServiceDraft,useAssistant:boolean)=>Promise<void>;
+  configurationOwner?:any;
+  launcherHost?:HTMLElement|null;
+  taskDrawerOpen?:boolean;
+  onCloseTaskDrawer?:()=>void;
+  readFailedNodeTask?:(request:NodeFailureRef,projectId:string)=>unknown;
   workbench?:boolean; onOpenRoles?:()=>void;
   agentWorkspace?:{agents:any[];conversations:any;environment:any;theme:any;isLightTheme:boolean};
   getCanvasPlanController?:(projectId:string)=>any;onCanvasPlanApplied?:(projectId:string,nodeIds:string[])=>void;
@@ -102,6 +112,7 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
   const connectionText = connectionCopy[language as keyof typeof connectionCopy] || connectionCopy["zh-CN"];
   const accountText = accountCopy[language as keyof typeof accountCopy] || accountCopy["zh-CN"];
   const ui=assistantInterfaceCopy(language),avatar=useAssistantAvatar(robotImage);
+  const localGuide=guideCopy(language);
   const desktop=useAssistantDesktopWindow(),desktopCopy=assistantDesktopCopy(language);
   const workbench=workbenchRequested&&!desktop.host;
   useEffect(()=>{if(desktop.host&&workbenchRequested)void desktop.focus();},[workbenchRequested,desktop.host]);
@@ -117,6 +128,14 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
   const localActions=createAssistantLocalActionClient(workspace.controller),localCopy=applicationOperationCopy(language),taskReader=createAssistantTaskReader(workspace.controller),taskRead=chatView.taskRead;
   type Panel='chat'|'settings'|'model'|'diagnosis'|'roles';
   const [panel,setPanelState]=useState<Panel>('chat');
+  const [requestedTool,setRequestedTool]=useState<'configuration'|'diagnosis'|null>(null);
+  const [guideAnswer,setGuideAnswer]=useState<{owner:string;topic:GuideTopic}|null>(null);
+  const activeGuideAnswer=guideAnswer?.owner===workspace.id?guideAnswer.topic:null;
+  function showGuide(topic?:GuideTopic){
+    if(menuRef.current)menuRef.current.open=false;
+    openAppGuide(topic);
+    if(desktop.host)void desktop.focusMain();
+  }
   const [showContext,setShowContext]=useState(false),[showHistory,setShowHistory]=useState(false);
   const [diagnosisSnapshot,setDiagnosisSnapshot]=useState<{owner:string;tasks:any[];selected:string}|null>(null);
   const menuRef=useRef<HTMLDetailsElement>(null);
@@ -127,6 +146,8 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
   },[desktop.host]);
   const chatScroll=useRef<{owner:string;top:number}|null>(null);
   function setPanel(next:Panel){
+    if(next==='model'){setShowDiagnosisTool(false);setRequestedTool('configuration');next='chat';}
+    if(next==='diagnosis'){setRequestedTool('diagnosis');next='chat';}
     if(panel==='chat'&&conversationRef.current)chatScroll.current={owner:workspace.id,top:conversationRef.current.scrollTop};
     if(next!=='settings'){setKey('');setKeyEntry(false);}setPanelState(next);if(menuRef.current)menuRef.current.open=false;
   }
@@ -167,6 +188,7 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
   const [launcherPosition, setLauncherPosition] = useState<{x:number;y:number}|null>(() => {
     try { return readAssistantLauncherPosition(window.localStorage); } catch { return null; }
   });
+  const dockedLauncher=activeView==='canvas'&&!launcherPosition?launcherHost:null;
   const launcherRef = useRef<HTMLButtonElement>(null);
   const launcherDrag = useRef<{id:number; startX:number; startY:number; originX:number; originY:number; moved:boolean; latest?:{x:number;y:number}}|null>(null);
   const suppressLauncherClick = useRef(false);
@@ -213,6 +235,59 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
   const authAttempt = useRef(0);
   const consumedActions = chatView.refs.consumedActions;
   const proposalFence = chatView.refs.proposalFence;
+  const configurationChat=useAssistantConfigurationChat({owner:configurationOwner,client:workspace.controller,id:workspace.id,projectId,language,available:!!configurationOwner&&workspace.active&&ready&&!settingsUnavailable&&!!status?.installed&&!!status?.configured&&!requiresReset&&!proposalFence.current&&!busy&&!sending&&!cancelling&&!accountPending&&!pendingPreference&&!pendingNavigation});
+  const nodeDiagnosis=useAssistantNodeDiagnosis({client:workspace.controller,id:workspace.id,projectId,owner:configurationOwner,
+    sessionAvailable:workspace.available,sessionFailed:workspace.snapshot.phase==='failed',
+    editable:!!configurationOwner&&workspace.active&&ready&&!settingsUnavailable&&activeView==='canvas'&&!busy&&!sending&&!cancelling&&!accountPending&&!pendingPreference&&!pendingNavigation,
+    read:readFailedNodeTask,open:()=>{setWelcome(false);setKeyEntry(false);setDrawer(true);setPanel('chat');setShowDiagnosisTool(false);setGuideAnswer(null);if(desktop.host)void desktop.focus();}});
+  useEffect(()=>{
+    if(!nodeDiagnosis.state||!chatVisible)return;
+    const frame=requestAnimationFrame(()=>{
+      const scroller=conversationRef.current,target=scroller?.querySelector('.wj-node-diagnosis');
+      if(!scroller||!target)return;
+      followConversation.current=false;
+      scroller.scrollTop+=target.getBoundingClientRect().top-scroller.getBoundingClientRect().top-4;
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[nodeDiagnosis.state?.presentationId,chatVisible,panel,taskDrawerOpen]);
+  const [showDiagnosisTool,setShowDiagnosisTool]=useState(false);
+  const [relayImportScope,setRelayImportScope]=useState<{session:string;project:string;selection:number}|null>(null);
+  const relaySelectionVersion=workspace.controller.operationScope(workspace.id)?.selectionVersion;
+  const relayImportOpen=relayImportScope?.session===workspace.id&&relayImportScope.project===projectId&&relayImportScope.selection===relaySelectionVersion;
+  const relayImportReady=!!configurationOwner&&workspace.active&&ready&&!settingsUnavailable&&!busy&&!sending&&!cancelling&&!accountPending;
+  function openRelayImport(){
+    if(!relayImportReady||relaySelectionVersion===undefined)return;
+    configurationChat.reset();setShowDiagnosisTool(false);
+    setRelayImportScope({session:workspace.id,project:projectId,selection:relaySelectionVersion});
+    followConversation.current=true;
+    requestAnimationFrame(()=>{const el=conversationRef.current;if(el)el.scrollTop=el.scrollHeight;});
+  }
+  useLayoutEffect(()=>{if(nodeDiagnosis.state?.presentationId&&conversationRef.current){const el=conversationRef.current;el.scrollTop=el.scrollHeight;}},[nodeDiagnosis.state?.presentationId]);
+  useEffect(()=>setShowDiagnosisTool(false),[workspace.id]);
+  useEffect(()=>{
+    if(!requestedTool||!workspace.active)return;
+    setRequestedTool(null);
+    if(requestedTool==='configuration'){if(!configurationChat.active)configurationChat.start();}
+    else {configurationChat.reset();void diagnoseInChat(language==='en-US'?'Check recent failures.':language==='zh-TW'?'排查最近失敗任務。':'排查最近失败任务。');}
+  },[requestedTool,workspace.active,workspace.id]);
+  useLayoutEffect(()=>{if(conversationRef.current&&(followConversation.current||desktop.host&&['collect','review'].includes(configurationChat.state.phase)))conversationRef.current.scrollTop=conversationRef.current.scrollHeight;},[configurationChat.state.phase,showDiagnosisTool,desktop.host]);
+  useEffect(()=>{
+    if(!desktop.host)return;
+    const doc=desktop.host.ownerDocument,view=doc.defaultView,el=conversationRef.current;
+    if(!view||!el)return;
+    const activeTool=['collect','review'].includes(configurationChat.state.phase);
+    let done=false,frame=0;
+    const dispose=()=>{done=true;doc.removeEventListener('load',place,true);if(frame)view.cancelAnimationFrame(frame);};
+    const place=()=>{
+      if(done||!el.isConnected)return;
+      if(followConversation.current||activeTool)el.scrollTop=el.scrollHeight;
+      if(Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).every(link=>!!link.sheet))dispose();
+    };
+    // Portal content commits before the copied stylesheet necessarily loads.
+    // Position once after that layout; do not poll or hijack later reading.
+    doc.addEventListener('load',place,true);frame=view.requestAnimationFrame(place);
+    return dispose;
+  },[desktop.host]);
   const dialogRef = useRef<HTMLDivElement>(null);
   const boundaryNotice = workspace.active
     ? (language === "en-US" ? "Completed history remains in this conversation. Failed or cancelled turns are excluded from subsequent model context." : language === "zh-TW" ? "已完成的歷史仍保留於此對話；失敗或取消的回合不參與後續模型上下文。" : "已完成的历史仍保留在此会话；失败或取消的回合不参与后续模型上下文。")
@@ -383,6 +458,8 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
       workspace.controller.set(owner,'messages',previous=>[...clearAssistantProposals(previous as AssistantMessage[]),{role:'user',text:prompt},{role:'assistant',text:reply}]);
     });
   }, [taskInspection,tasksReady,taskRead.working,workspace.active,workspace.id,busy,cancelling,accountPending,pendingPreference,pendingNavigation,language,messages]);
+  useEffect(()=>subscribeAssistantDiagnosis(()=>{setWelcome(false);setDrawer(true);setRequestedTool('diagnosis');setPanel('chat');}),[]);
+  useEffect(()=>subscribeAssistantConfiguration(()=>{setWelcome(false);setDrawer(true);setRequestedTool('configuration');setPanel('chat');}),[]);
 
   async function queryTaskText(format:(records:any[])=>string,options:{includeDiagnostics?:boolean;id?:string}={}){
     try{return format(await taskReader.read(workspace.id,options));}
@@ -411,7 +488,7 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
     constrain();
     const observer = new ResizeObserver(constrain); observer.observe(parent);
     return () => observer.disconnect();
-  }, [drawer, welcome]);
+  }, [drawer, welcome, dockedLauncher, activeView]);
 
   function launcherCoordinates(launcher:HTMLButtonElement) {
     const parent = launcher.parentElement;
@@ -690,10 +767,42 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
   }
   function sendChatOrPlan(){
     followConversation.current=true;
+    if(configurationChat.working)return;
     if(workspace.view.canvasPlan.working||workspace.view.canvasPlan.pendingOperation)return;
+    const guide=matchGuideQuestion(message);
+    if(guide&&!containsLikelyAssistantSecret(message)&&!busy&&!sending&&!cancelling){
+      setMessage('');setChatError('');setChatNotice('');setGuideAnswer({owner:workspace.id,topic:guide});
+      requestAnimationFrame(()=>{const el=conversationRef.current;if(el)el.scrollTop=el.scrollHeight;});return;
+    }
+    if(relayImportReady&&/^(?:请|請)?\s*(?:接入|导入|匯入|更新|刷新|connect|import|refresh)\s*(?:这个|这个新|這個|整個|整个|a |this )?(?:中转站|中轉站|渠道|relay)(?:的模型|模型| models)?[。.!！]?$/i.test(message.trim())){
+      setMessage('');openRelayImport();return;
+    }
+    if(assistantChatIntent(message)==='diagnosis'){
+      if(busy||sending||cancelling||taskRead.working||!workspace.active||!tasksReady)return;
+      configurationChat.reset();void diagnoseInChat(message.trim());return;
+    }
+    const intent=assistantChatIntent(message);
+    if(intent==='canvas'&&workspace.active&&getCanvasPlanController){
+      if(busy||sending||cancelling||accountPending||pendingPreference||pendingNavigation)return;
+      configurationChat.reset();setShowDiagnosisTool(false);
+      if(canvasPlan.phase!=='scope')beginCanvasPlan();
+      if(/所有|全部|整个|整個|all|entire/i.test(message))canvasAction(()=>canvasPlanner.configure(workspace.id,{scope:'structure'}));
+      if(canvasPlan.phase==='scope')requestCanvasPlan();
+      return;
+    }
+    if(configurationChat.active&&!['applied','undone'].includes(configurationChat.state.phase)||intent==='configuration'){
+      if(busy||sending||cancelling||accountPending||pendingPreference||pendingNavigation)return;
+      setPanel('chat');void configurationChat.handle(message.trim());return;
+    }
     if(workspace.view.canvasPlan.phase==='scope'){requestCanvasPlan();return;}
     if(workspace.view.canvasPlan.phase==='preview'||workspace.view.canvasPlan.phase==='invalid')canvasAction(()=>canvasPlanner.dismiss(workspace.id));
     void sendMessage();
+  }
+  function updateComposer(next:string){
+    // Best-effort detection BEFORE encrypted draft persistence, not only at
+    // Send. Credentials belong in the dedicated non-conversation field.
+    if(containsLikelyAssistantSecret(next)){setChatError(language==='en-US'?'Use the private API key field, not chat. This text was not saved or sent.':language==='zh-TW'?'請在獨立安全輸入框填寫金鑰，不要貼進聊天；本次文字未儲存或傳送。':'请在独立安全输入框填写密钥，不要贴进聊天；本次文字未保存或发送。');return;}
+    inputRevision.current++;if(diagnosticDraft.current&&!isAssistantDiagnosticDraft(next))diagnosticDraft.current=false;setMessage(next);
   }
   async function sendMessage() {
     const text = message.trim() || (customRole&&attachments.length?mediaCopy.prompt:'');
@@ -977,6 +1086,16 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
     if (next.length > 16000) { setChatNotice(t.draftFull); return; }
     diagnosticDraft.current = true; setMessage(next); setChatNotice(""); setChatError("");
   }
+  async function diagnoseInChat(text:string){
+    const owner=workspace.id;setMessage('');setPanel('chat');setShowDiagnosisTool(true);
+    workspace.controller.set(owner,'messages',(previous:AssistantMessage[])=>[...clearAssistantProposals(previous),{role:'user',text}]);
+    let hasFailure=false;
+    const reply=await queryTaskText(tasks=>{hasFailure=tasks.some(t=>t.status==='failed');return buildAssistantLocalDiagnosis(tasks,language);},{includeDiagnostics:true});
+    let local='';
+    const askedConfigurationAudit=/(?:检查|檢查|check|inspect).{0,12}(?:API|配置|設定|configuration)/i.test(text);
+    try{const inspected=hasFailure&&askedConfigurationAudit?configurationOwner?.inspect():null;if(inspected?.issues.length){const labels=language==='en-US'?{missing_channel:'Missing channel',missing_key:'Missing key',missing_protocol:'Missing protocol'}:language==='zh-TW'?{missing_channel:'渠道不存在',missing_key:'未填寫金鑰',missing_protocol:'協定不存在'}:{missing_channel:'渠道不存在',missing_key:'未填写密钥',missing_protocol:'协议不存在'};const heading=language==='en-US'?'Separate local configuration checks (not proven causes of this failure):':language==='zh-TW'?'另外，本機設定中有以下待檢查項（不代表本次失敗原因）：':'另外，本地配置中有以下待检查项（不代表本次失败原因）：';local=heading+'\n'+inspected.issues.slice(0,5).map((x:any)=>`${x.model}: ${labels[x.problem]}`).join('\n');}}catch{}
+    workspace.controller.set(owner,'messages',(previous:AssistantMessage[])=>[...previous,{role:'assistant',text:reply+(local?`\n\n${local}`:'')}]);
+  }
   async function requestNavigation(destination:AssistantDestination, proposalIndex?:number) {
     if (!assistantNavigationAvailable(destination, navigationReady, ready)) {
       const text = navigationReady && settingsUnavailable
@@ -1008,6 +1127,7 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
   function openSuggestedAction(action: AssistantNavigationAction, proposalIndex:number) {
     const item = messages[proposalIndex];
     if (!item || pendingTaskInspection.current || proposalFence.current || proposalBlocked || item.action !== action || consumedActions.current.has(item)) return;
+    if(action==='open_api_settings'||action==='open_model_settings'){consumedActions.current.add(item);setMessages(previous=>clearAssistantProposals(previous));setPanel('model');return;}
     const targets:Record<AssistantNavigationAction,AssistantDestination> = {open_api_settings:"api",open_model_settings:"models",open_agents:"agents",open_resources:"resources",open_canvas:"canvas",open_workspace:"workspace",open_account_settings:"account",open_appearance_settings:"appearance",open_settings:"settings",open_generation_settings:"generation"};
     return requestNavigation(targets[action],proposalIndex);
   }
@@ -1071,9 +1191,10 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
     }
   }
 
+  const toolbarLauncher=dockedLauncher&&!welcome&&createPortal(<button type="button" className="wj-assistant-launch wj-assistant-toolbar-launch wanjuan-topbar-notification-button" aria-label={desktop.host?desktopCopy.focus:t.open} title={desktop.host?desktopCopy.focus:t.open} aria-expanded={chatVisible&&(!taskDrawerOpen||!!desktop.host)} onClick={()=>{onCloseTaskDrawer?.();if(desktop.host){void desktop.focus();return;}setPanel('chat');setDrawer(true);}}><img src={avatar.src} alt="" draggable={false}/></button>,dockedLauncher);
   const surface=<>
-    {!chatVisible && !welcome && <button ref={launcherRef} type="button" className="wj-assistant-launch" style={launcherPosition ? {left:launcherPosition.x,top:launcherPosition.y,right:"auto",bottom:"auto"} : undefined} onPointerDown={startLauncherDrag} onPointerMove={moveLauncher} onPointerUp={endLauncherDrag} onPointerCancel={cancelLauncherDrag} onLostPointerCapture={cancelLauncherDrag} onKeyDown={moveLauncherWithKeyboard} onClick={openLauncher} aria-label={t.open} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" title={language === "en-US" ? "Click to open; drag or use arrow keys to move" : language === "zh-TW" ? "點擊開啟；拖曳或使用方向鍵移動" : "点击打开；拖动或使用方向键移动"}><img src={avatar.src} alt="" draggable={false} /></button>}
-    {chatVisible && !welcome && <aside ref={drawerRef} className={`wj-assistant-drawer${workbench ? " wj-assistant-workbench" : ""}${desktop.host?' wj-assistant-desktop':''}`} data-wanjuan-assistant-view={workbench ? "agents" : undefined} aria-label={workbench ? sessionCopy.title : t.drawer} style={!workbench && !desktop.host && geometry ? {left:geometry.x, top:geometry.y, width:geometry.width, height:geometry.height} : undefined} onPointerDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()}>
+    {!dockedLauncher && !chatVisible && !welcome && <button ref={launcherRef} type="button" className="wj-assistant-launch" style={launcherPosition ? {left:launcherPosition.x,top:launcherPosition.y,right:"auto",bottom:"auto"} : undefined} onPointerDown={startLauncherDrag} onPointerMove={moveLauncher} onPointerUp={endLauncherDrag} onPointerCancel={cancelLauncherDrag} onLostPointerCapture={cancelLauncherDrag} onKeyDown={moveLauncherWithKeyboard} onClick={openLauncher} aria-label={t.open} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" title={language === "en-US" ? "Click to open; drag or use arrow keys to move" : language === "zh-TW" ? "點擊開啟；拖曳或使用方向鍵移動" : "点击打开；拖动或使用方向键移动"}><img src={avatar.src} alt="" draggable={false} /></button>}
+    {chatVisible && !welcome && <aside ref={drawerRef} inert={taskDrawerOpen&&!desktop.host} data-tasks-overlay={taskDrawerOpen&&!desktop.host||undefined} className={`wj-assistant-drawer${workbench ? " wj-assistant-workbench" : ""}${desktop.host?' wj-assistant-desktop':''}`} data-wanjuan-assistant-view={workbench ? "agents" : undefined} aria-label={workbench ? sessionCopy.title : t.drawer} style={!workbench && !desktop.host && geometry ? {left:geometry.x, top:geometry.y, width:geometry.width, height:geometry.height} : undefined} onPointerDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()}>
       <header className="wj-assistant-drawer-head" tabIndex={0} aria-label={workbench ? sessionCopy.title : moveLabel} onKeyDown={event => { if (workbench || event.target !== event.currentTarget) return; const dx = event.key === "ArrowRight" ? 16 : event.key === "ArrowLeft" ? -16 : 0; const dy = event.key === "ArrowDown" ? 16 : event.key === "ArrowUp" ? -16 : 0; if (!dx && !dy) return; event.preventDefault(); const parent = drawerRef.current?.parentElement; if (parent) setGeometry(previous => previous ? {...previous, x:Math.max(12, Math.min(previous.x + dx, parent.clientWidth - previous.width - 12)), y:Math.max(12, Math.min(previous.y + dy, parent.clientHeight - previous.height - 12))} : previous); }} onPointerDown={event => {if (!workbench) startPointer(event, "move");}} onPointerMove={movePointer} onPointerUp={endPointer} onPointerCancel={endPointer}>
         <div className="wj-assistant-heading">
           <button type="button" className="wj-assistant-avatar-button" onClick={()=>setPanel('settings')} aria-label={ui.avatar}><img src={avatar.src} alt=""/></button>
@@ -1091,6 +1212,8 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
           <button type="button" onClick={()=>{setShowContext(value=>!value);if(menuRef.current)menuRef.current.open=false;}}>{ui.context}</button>
           <button type="button" onClick={()=>setPanel('roles')}>{ui.roles}</button>
           <button type="button" onClick={()=>setPanel('settings')}>{ui.settings}</button>
+          {!workbench&&<button type="button" onClick={()=>setPanel('diagnosis')}>{ui.diagnose}</button>}
+          <button type="button" onClick={()=>showGuide()}>{localGuide.title}</button>
           {desktop.host&&<button type="button" aria-pressed={desktop.pinned} onClick={()=>{if(menuRef.current)menuRef.current.open=false;void desktop.togglePin();}}>{desktop.pinned?desktopCopy.unpin:desktopCopy.pin}</button>}
           {desktop.host&&<button type="button" onClick={()=>{if(menuRef.current)menuRef.current.open=false;void desktop.focusMain();}}>{language==='en-US'?'Show main window':language==='zh-TW'?'顯示主視窗':'显示主窗口'}</button>}
         </div></details>
@@ -1157,11 +1280,11 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
           <p className="wj-assistant-hint"><ShieldCheck size={15} />{t.keyHint}</p>
         </div>}
         {!keyEntry && panel === "chat" && <>
-          {workspace.active&&showContext&&<AssistantGettingStarted language={language} projectId={projectId} customRole={customRole} assistantStatus={!status?'loading':status.configured?'configured':'missing'} getSummary={()=>getCanvasPlanController?.(projectId)?.configurationSummary()} disabled={switchBlocked||busy||!!pendingPreference||!!pendingNavigation||canvasPlan.phase!=='idle'} onAssistant={()=>{if(customRole)setRoleEditor(structuredClone(workspace.role));else setPanel('settings');}} onApi={()=>{setDrawer(false);onOpenSetup();}} onModels={()=>{setDrawer(false);onOpenModels();}} onExample={text=>{if(!workspace.controller.operationScope(workspace.id)?.selected)return;const next=appendAssistantExample(workspace.controller.viewFor(workspace.id).draft,text);if(next===null){setChatNotice(language==='en-US'?'The draft is full. Shorten it before appending an example.':language==='zh-TW'?'草稿已滿，請先縮短內容再加入範例。':'草稿已满，请先缩短内容再添加示例。');return;}inputRevision.current++;diagnosticDraft.current=false;setMessage(next);}}/>}
-          {!customRole && (!status || !status.configured) && <div className="wj-assistant-setup wj-assistant-chat-setup-hint"><p className="wj-assistant-hint">{language === "en-US" ? "Local settings, navigation and task status are available without a model. Connect the assistant for general chat." : language === "zh-TW" ? "本機設定、頁面導覽與任務狀態不需連接模型；一般對話需要連接智慧助手。" : "本地设置、页面导航与任务状态无需连接模型；普通对话需要连接智能助手。"}</p>{status && <button type="button" className="wj-assistant-text-button" onClick={() => setPanel("settings")}>{language === "en-US" ? "Connect assistant" : language === "zh-TW" ? "連接智慧助手" : "连接智能助手"}</button>}</div>}
+          {workspace.active&&showContext&&<AssistantGettingStarted language={language} projectId={projectId} customRole={customRole} assistantStatus={!status?'loading':status.configured?'configured':'missing'} getSummary={()=>getCanvasPlanController?.(projectId)?.configurationSummary()} disabled={switchBlocked||busy||!!pendingPreference||!!pendingNavigation||canvasPlan.phase!=='idle'} onAssistant={()=>{if(customRole)setRoleEditor(structuredClone(workspace.role));else setPanel('settings');}} onApi={()=>setPanel('model')} onModels={()=>setPanel('model')} onExample={text=>{if(!workspace.controller.operationScope(workspace.id)?.selected)return;const next=appendAssistantExample(workspace.controller.viewFor(workspace.id).draft,text);if(next===null){setChatNotice(language==='en-US'?'The draft is full. Shorten it before appending an example.':language==='zh-TW'?'草稿已滿，請先縮短內容再加入範例。':'草稿已满，请先缩短内容再添加示例。');return;}inputRevision.current++;diagnosticDraft.current=false;setMessage(next);}}/>}
+          {!customRole && (!status || !status.configured) && !nodeDiagnosis.state && !activeGuideAnswer && <div className="wj-assistant-setup wj-assistant-chat-setup-hint"><p className="wj-assistant-hint">{language === "en-US" ? "Local settings, navigation and task status are available without a model. Connect the assistant for general chat." : language === "zh-TW" ? "本機設定、頁面導覽與任務狀態不需連接模型；一般對話需要連接智慧助手。" : "本地设置、页面导航与任务状态无需连接模型；普通对话需要连接智能助手。"}</p>{status && <button type="button" className="wj-assistant-text-button" onClick={() => setPanel("settings")}>{language === "en-US" ? "Connect assistant" : language === "zh-TW" ? "連接智慧助手" : "连接智能助手"}</button>}</div>}
           {!!messages.length&&(showHistory||history.range.older||history.range.newer)&&<AssistantHistoryControls history={history} language={language}/>}
           <div ref={conversationRef} className="wj-assistant-conversation" role="log" aria-live="polite" onScroll={event=>{const el=event.currentTarget;followConversation.current=!history.range.newer&&el.scrollHeight-el.clientHeight-el.scrollTop<48;}}>
-          {!messages.length && <div className="wj-assistant-empty-chat"><img src={avatar.src} alt=""/><h2>{customRole?workspace.role.descriptor.name:ui.welcome}</h2><p>{customRole?(workspace.role.configuration.description||ui.roleHint):ui.welcomeHint}</p><div><button type="button" className="wj-assistant-secondary" onClick={()=>setPanel('model')}><Link2 size={16}/>{ui.api}</button><button type="button" className="wj-assistant-secondary" onClick={()=>setPanel('diagnosis')}><Wrench size={16}/>{ui.diagnose}</button></div></div>}
+          {!messages.length&&!nodeDiagnosis.state&&!activeGuideAnswer && <div className="wj-assistant-empty-chat"><img src={avatar.src} alt=""/><h2>{customRole?workspace.role.descriptor.name:ui.welcome}</h2><p>{customRole?(workspace.role.configuration.description||ui.roleHint):ui.welcomeHint}</p><div><button type="button" className="wj-assistant-secondary" onClick={()=>setPanel('model')}><Link2 size={16}/>{ui.api}</button><button type="button" className="wj-assistant-secondary" onClick={()=>setPanel('diagnosis')}><Wrench size={16}/>{ui.diagnose}</button></div></div>}
           {messages.slice(history.range.start,history.range.end).map((item,offset) => {const index=history.range.start+offset;return <div key={index} tabIndex={-1} data-assistant-history-index={index} data-assistant-history-match={history.match===index?'true':undefined}>
             {item.role === "assistant" ? <><p className="wj-assistant-origin" role="note" data-wanjuan-assistant-origin={assistantMessageOrigin(item)}>{assistantMessageOriginLabel(assistantMessageOrigin(item), language)}</p><div className="wj-assistant-reply"><img src={avatar.src} alt="" />{assistantMessageOrigin(item) === "model" ? <AssistantModelQuote text={item.text} language={language} incomplete={item.incomplete}/> : <p className="wj-assistant-message" data-wanjuan-i18n-skip>{item.proposalExpired ? (language === "en-US" ? "This earlier suggestion is no longer available." : language === "zh-TW" ? "此先前建議已失效。" : "此先前建议已失效。") : item.text}</p>}</div></> : <p data-wanjuan-i18n-skip className={item.role === "notice" ? "wj-assistant-hint" : "wj-assistant-message wj-assistant-user"}>{item.text}</p>}
             {item.generationTask&&item.role==='assistant'&&!item.modelReply&&item.executionStatus==='confirmed'&&<AssistantGenerationTaskCard key={item.generationTask.submissionId} ownerId={workspace.id} projectId={item.generationTask.projectId} nodeId={item.generationTask.nodeId} taskReference={item.generationTask} activeProjectId={projectId} getScope={()=>workspace.controller.operationScope(workspace.id)} language={language} onDiagnose={id=>void addFailureSummary(id)} onView={nodeId=>{setDrawer(false);onOpenCanvas();onCanvasPlanApplied?.(item.generationTask!.projectId,[nodeId]);}}/>}
@@ -1196,6 +1319,15 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
             onViewGeneration={nodeId=>{setDrawer(false);onOpenCanvas();onCanvasPlanApplied?.(projectId,[nodeId]);}}
             onApply={()=>canvasAction(async()=>{const owner=workspace.id,result=await canvasPlanner.apply(owner,projectId,canvasCopy.done);if(workspace.controller.operationScope(owner)?.selected){setDrawer(true);setPanel('chat');onOpenCanvas();onCanvasPlanApplied?.(projectId,result.affectedNodeIds||result.createdNodeIds);}})}
             onUndo={()=>canvasAction(()=>canvasPlanner.undo(workspace.id,projectId,canvasCopy.undone))} onView={()=>{setDrawer(false);onOpenCanvas();onCanvasPlanApplied?.(projectId,canvasPlan.preview?.effectiveNodes?.map((n:any)=>n.id)||[]);}}/>
+          <AssistantConfigurationCard flow={configurationChat} language={language}/>
+          {relayImportOpen&&<AssistantRelayImport owner={configurationOwner} client={workspace.controller} session={workspace.id} project={projectId} language={language} enabled={relayImportReady} onClose={()=>setRelayImportScope(null)}/>}
+          <AssistantNodeDiagnosisCard key={nodeDiagnosis.state?.presentationId||'no-node-diagnosis'} flow={nodeDiagnosis} language={language}/>
+          {activeGuideAnswer&&<section className="wj-assistant-card wj-assistant-guide-answer" data-wanjuan-i18n-skip>
+            <h3>{localGuide[activeGuideAnswer][0]}</h3><p>{localGuide[activeGuideAnswer][1]}</p>
+            <div><button type="button" className="wj-assistant-secondary" onClick={()=>showGuide(activeGuideAnswer)}>{localGuide.chapter}</button>
+            <button type="button" className="wj-assistant-icon-button" aria-label={localGuide.close} onClick={()=>setGuideAnswer(null)}><X size={15}/></button></div>
+          </section>}
+          {showDiagnosisTool&&<AssistantDiagnosis language={language} owner={workspace.id} disabled={!tasksReady||!workspace.active||busy||cancelling} initial={diagnosisSnapshot?.owner===workspace.id?diagnosisSnapshot:undefined} onSnapshot={value=>setDiagnosisSnapshot({owner:workspace.id,...value})} read={()=>taskReader.read(workspace.id,{includeDiagnostics:true})} onBack={()=>setShowDiagnosisTool(false)} onApi={()=>{setShowDiagnosisTool(false);setPanel('model');}} onAnalyze={id=>void addFailureSummary(id)}/>}
           {canvasPlan.generation?.phase==='accepted'&&!canvasPlan.generation.result?.taskReference&&canvasPlan.generation.result?.nodeId&&<AssistantGenerationTaskCard key={canvasPlan.generation.handle?.id||canvasPlan.generation.result.nodeId} ownerId={workspace.id} projectId={canvasPlan.generation.result.projectId} nodeId={canvasPlan.generation.result.nodeId} activeProjectId={projectId} getScope={()=>workspace.controller.operationScope(workspace.id)} language={language} onView={nodeId=>{setDrawer(false);onOpenCanvas();onCanvasPlanApplied?.(canvasPlan.generation.result.projectId,[nodeId]);}}/>}
           </div>
         </>}
@@ -1208,8 +1340,9 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
             {!!attachments.length&&<AssistantAttachments items={attachments} language={language} onPreview={openMediaPreview} disabled={busy||workspace.view.importingMedia} onRemove={id=>void replaceWorkspaceMedia(attachments.filter((entry:any)=>entry.id!==id))}/>}
             <AssistantAttachmentStatus state={workspace.view.mediaStatus} language={language}/>
           </>}
-          <textarea id="wj-assistant-message" aria-label={t.chatPlaceholder} value={message} disabled={workspace.available && (!workspace.active || workspace.snapshot.switching)} maxLength={16000} onChange={event => { const next = event.target.value; inputRevision.current++; if (diagnosticDraft.current && !isAssistantDiagnosticDraft(next)) diagnosticDraft.current = false; setMessage(next); }} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); sendChatOrPlan(); } }} placeholder={t.chatPlaceholder} />
+          <textarea id="wj-assistant-message" aria-label={t.chatPlaceholder} value={message} disabled={workspace.available && (!workspace.active || workspace.snapshot.switching)} maxLength={16000} onChange={event=>updateComposer(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); sendChatOrPlan(); } }} placeholder={t.chatPlaceholder} />
           <div className="wj-assistant-composer-actions">
+            <button type="button" className="wj-assistant-text-button" disabled={!relayImportReady} onClick={openRelayImport}><Link2 size={14}/>{language==='en-US'?'Connect a relay':language==='zh-TW'?'接入中轉站':'接入中转站'}</button>
             {getCanvasPlanController&&<button type="button" className="wj-assistant-plan-toggle wj-assistant-text-button" aria-pressed={canvasPlan.phase==='scope'} disabled={taskRead.working||!workspace.active||busy||cancelling||accountPending||workspace.snapshot.switching||canvasPlan.working||!!canvasPlan.pendingOperation} onClick={beginCanvasPlan}><Sparkles size={14}/>{canvasCopy.title}</button>}
             {customRole&&<button type="button" className="wj-assistant-icon-button" aria-label={mediaCopy.add} title={mediaCopy.hint} disabled={!workspace.active||workspace.snapshot.switching||busy||workspace.view.importingMedia||attachments.length>=6} onClick={()=>mediaInputRef.current?.click()}><Paperclip size={16}/></button>}
             <button type="button" className="wj-assistant-model-picker wj-assistant-text-button" onClick={()=>customRole?setRoleEditor(structuredClone(workspace.role)):setPanel('settings')} data-wanjuan-i18n-skip>{customRole?workspace.role.configuration.model||workspace.role.descriptor.name:'DeepSeek'}</button>
@@ -1231,8 +1364,7 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
         </div>}
         {authPhase !== "idle" && <><p className="wj-assistant-hint" role="status">{authPhase === "committing" ? accountText.committing : accountText.waiting}</p><button type="button" className="wj-assistant-text-button" disabled={authPhase === "committing"} onClick={cancelAccount}>{accountText.cancel}</button></>}
         {chatError && <p className="wj-assistant-error" role="alert">{chatError.startsWith("ASSISTANT_WORKSPACE_") ? (chatError.endsWith("LOADING") ? sessionCopy.loading : sessionCopy.conflict) : chatError}</p>}
-        <div hidden={panel!=='model'}><AssistantServiceSetup language={language} connected={!!status?.configured} disabled={!ready||settingsUnavailable||!onPrepareService} onBack={()=>setPanel('chat')} onManual={openSetup} onContinue={async input=>{if(!onPrepareService)throw new Error('ASSISTANT_SERVICE_UNAVAILABLE');await onPrepareService(input,!!status?.configured&&!!status?.installed);setDrawer(false);if(desktop.host){desktop.dock();setPanel('chat');}}}/></div>
-        {panel==='diagnosis'&&<AssistantDiagnosis language={language} owner={workspace.id} disabled={!tasksReady||!workspace.active||busy||cancelling} initial={diagnosisSnapshot?.owner===workspace.id?diagnosisSnapshot:undefined} onSnapshot={value=>setDiagnosisSnapshot({owner:workspace.id,...value})} read={()=>taskReader.read(workspace.id,{includeDiagnostics:true})} onBack={()=>setPanel('chat')} onApi={openSetup} onAnalyze={id=>{setPanel('chat');void addFailureSummary(id);}}/>}
+        {panel==='diagnosis'&&<AssistantDiagnosis language={language} owner={workspace.id} disabled={!tasksReady||!workspace.active||busy||cancelling} initial={diagnosisSnapshot?.owner===workspace.id?diagnosisSnapshot:undefined} onSnapshot={value=>setDiagnosisSnapshot({owner:workspace.id,...value})} read={()=>taskReader.read(workspace.id,{includeDiagnostics:true})} onBack={()=>setPanel('chat')} onApi={()=>setPanel('model')} onAnalyze={id=>{setPanel('chat');void addFailureSummary(id);}}/>}
         {panel==='roles'&&<section className="wj-assistant-page" data-wanjuan-i18n-skip><button type="button" className="wj-assistant-text-button" onClick={()=>setPanel('chat')}><ChevronLeft size={15}/>{ui.back}</button><header className="wj-assistant-page-title"><h2>{ui.roles}</h2><p>{ui.roleHint}</p></header><div className="wj-assistant-managed-roles">{workspace.snapshot.catalog.roles.filter((role:any)=>!role.archived).map((role:any)=><div key={role.id}><button type="button" className="wj-assistant-role-item" data-wanjuan-assistant-role-id={role.id} aria-pressed={role.id===workspace.role?.descriptor.id} disabled={switchBlocked} onClick={()=>void openRole(role.id).then(()=>setPanel('chat'))}>{role.name}</button>{role.id===workspace.role?.descriptor.id&&role.engine==='custom'&&<button type="button" className="wj-assistant-secondary" disabled={switchBlocked} onClick={()=>{setRoleEditor(structuredClone(workspace.role));setRoleSaveError('');}}>{language==='en-US'?'Edit role':language==='zh-TW'?'編輯角色':'编辑角色'}</button>}</div>)}</div><footer className="wj-assistant-page-actions">{agentWorkspace&&<button type="button" className="wj-assistant-primary" disabled={switchBlocked} onClick={()=>void newRole()}><Plus size={16}/>{ui.newRole}</button>}<button type="button" className="wj-assistant-secondary" onClick={()=>{setDrawer(false);onOpenRoles?.();}}>{sessionCopy.roles}</button></footer></section>}
         {panel === "settings" && <button type="button" className="wj-assistant-text-button" onClick={() => { setDrawer(false); setWelcome(true); }}>{t.viewGuide}</button>}
       </div>
@@ -1270,9 +1402,9 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
       <div className="wj-welcome-notes"><p><ExternalLink size={15} />{t.browser}</p><p><BookOpenText size={15} />{t.cost}</p></div>
     </div></div>}
   </>;
-  return <>{desktop.host?<>
+  return <>{toolbarLauncher}{desktop.host?<>
     {workbenchRequested&&<div className="wj-assistant-desktop-placeholder"><p>{desktopCopy.active}</p><button type="button" className="wj-assistant-secondary" onClick={()=>void desktop.focus()}>{desktopCopy.focus}</button><button type="button" className="wj-assistant-text-button" onClick={()=>{setDrawer(true);onOpenCanvas();desktop.dock();}}>{desktopCopy.dock}</button></div>}
-    {!workbenchRequested&&<button type="button" className="wj-assistant-launch" aria-label={desktopCopy.focus} onClick={()=>void desktop.focus()}><img src={avatar.src} alt=""/></button>}
+    {!workbenchRequested&&!dockedLauncher&&<button type="button" className="wj-assistant-launch" aria-label={desktopCopy.focus} onClick={()=>void desktop.focus()}><img src={avatar.src} alt=""/></button>}
     {createPortal(surface,desktop.host)}
   </>:surface}</>;
 }

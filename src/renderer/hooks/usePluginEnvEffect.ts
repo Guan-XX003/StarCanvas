@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import type { ApiBindings, ProtocolBindings, Ref, SetAny, SetState, StoredGlobalConfig, Toast, TransitResource, WjEdge } from "../lib/app-types";
-import { WANJUAN_BUILTIN_AGENT_ITEMS, WANJUAN_JIXIN_BUILTIN_BASE_CONFIG_VERSION, WANJUAN_JIXIN_BUILTIN_TIANJI_SEEDANCE_MODELS, WANJUAN_JIXIN_DEFAULT_DOC_URL, wanjuanApplySeedanceOptionDefaults, wanjuanBuildJixinBuiltinBasePatch, wanjuanBuildJixinBuiltinStoredGlobalConfig, wanjuanCloneBuiltinAgentConversations, wanjuanCloneBuiltinAgentItems, wanjuanHasUserAgentConfiguration, wanjuanHasUserModelConfiguration, wanjuanIsLegacyJixinDocUrl, wanjuanMergeModelText, wanjuanMigrateJixinBuiltinCatalog } from "../lib/jixin-catalog";
+import { WANJUAN_JIXIN_DEFAULT_DOC_URL, wanjuanApplySeedanceOptionDefaults, wanjuanIsLegacyJixinDocUrl } from "../lib/jixin-catalog";
 import { WanJuanNormalizePerformanceProfile } from "../lib/performance-profile";
 import { compactGlobalTasks } from "../lib/app-root-helpers";
 import { assistantTaskHydrationAvailable, assistantSettingsHydrationAvailable } from "../lib/assistant-local-operations";
@@ -466,7 +466,7 @@ export function usePluginEnvEffect(deps: UsePluginEnvEffectDeps) {
         `configButlerRepairHistory`,
                   `storedGlobalConfigs`,
                   `activeStoredGlobalConfigId`,
-                  `jixinBuiltinBaseConfigVersion`,
+                  `modelCatalogInitializationVersion`,
                   `textModelApiBindings`,
                   `textModelProtocolBindings`,
                   `imageModelApiBindings`,
@@ -485,7 +485,10 @@ export function usePluginEnvEffect(deps: UsePluginEnvEffectDeps) {
                   `agentConversations`,
                 ],
                 (settings, reliable) => {
-                  if (!assistantSettingsHydrationAvailable(settings, chrome.runtime?.lastError, reliable)) {
+                  const hasMalformedConnections = settings?.apiConfigs !== undefined &&
+                    (!Array.isArray(settings.apiConfigs) || settings.apiConfigs.some(row =>
+                      !row || typeof row !== 'object' || typeof row.id !== 'string' || !row.id.trim()));
+                  if (!assistantSettingsHydrationAvailable(settings, chrome.runtime?.lastError, reliable) || hasMalformedConnections) {
                     // Do not seed defaults or enable the existing broad settings
                     // writers when saved user configuration is unreadable.
                     settingsHydratedRef.current = false;
@@ -494,95 +497,11 @@ export function usePluginEnvEffect(deps: UsePluginEnvEffectDeps) {
                     showToast2(`本地设置读取失败，已暂停自动保存以保护原有配置`);
                     return;
                   }
-                  if (settings.jixinBuiltinBaseConfigVersion !== WANJUAN_JIXIN_BUILTIN_BASE_CONFIG_VERSION) {
-                    let hasUserModelConfiguration = wanjuanHasUserModelConfiguration(settings),
-                      hasUserAgentConfiguration = wanjuanHasUserAgentConfiguration(settings),
-                      shouldSeedJixinBuiltinConfig = !hasUserModelConfiguration && !hasUserAgentConfiguration,
-                      shouldSeedBuiltinAgents = shouldSeedJixinBuiltinConfig;
-                    if (shouldSeedJixinBuiltinConfig) {
-                      let seededSettings = wanjuanBuildJixinBuiltinBasePatch(settings),
-                        builtinStoredConfig = wanjuanBuildJixinBuiltinStoredGlobalConfig(seededSettings);
-                      settings = {
-                        ...seededSettings,
-                        storedGlobalConfigs: [builtinStoredConfig],
-                        activeStoredGlobalConfigId: builtinStoredConfig.id,
-                        jixinBuiltinBaseConfigVersion: WANJUAN_JIXIN_BUILTIN_BASE_CONFIG_VERSION,
-                      };
-                      if (shouldSeedBuiltinAgents) {
-                        settings.agents = wanjuanCloneBuiltinAgentItems();
-                        settings.selectedAgentId = WANJUAN_BUILTIN_AGENT_ITEMS[0]?.id || ``;
-                        settings.agentConversations = wanjuanCloneBuiltinAgentConversations();
-                      }
-                    } else settings = wanjuanMigrateJixinBuiltinCatalog({
-		                      ...settings,
-		                      jixinBuiltinBaseConfigVersion: WANJUAN_JIXIN_BUILTIN_BASE_CONFIG_VERSION,
-		                    });
-                    if (typeof chrome < `u`) {
-                      let storagePatch = {
-                        jixinBuiltinBaseConfigVersion: WANJUAN_JIXIN_BUILTIN_BASE_CONFIG_VERSION,
-                      };
-	                      Object.assign(storagePatch, shouldSeedJixinBuiltinConfig ? {
-	                          apiConfigs: settings.apiConfigs,
-	                          textApiConfigId: settings.textApiConfigId,
-	                          imageApiConfigId: settings.imageApiConfigId,
-                          videoApiConfigId: settings.videoApiConfigId,
-                          audioApiConfigId: settings.audioApiConfigId,
-                          textApiUrl: settings.textApiUrl,
-                          imageApiUrl: settings.imageApiUrl,
-                          videoApiUrl: settings.videoApiUrl,
-                          audioApiUrl: settings.audioApiUrl,
-                          textModel: settings.textModel,
-                          drawingModel: settings.drawingModel,
-                          videoModel: settings.videoModel,
-                          ttsMusicModel: settings.ttsMusicModel,
-                          seedanceModel: settings.seedanceModel,
-                          tianjiSeedanceModel: settings.tianjiSeedanceModel,
-                          seedanceDurations: settings.seedanceDurations,
-                          seedanceResolutions: settings.seedanceResolutions,
-                          seedanceRatios: settings.seedanceRatios,
-                          tongyiWanxiangTextModels: settings.tongyiWanxiangTextModels,
-                          tongyiWanxiangReferenceImageModels: settings.tongyiWanxiangReferenceImageModels,
-                          tongyiWanxiangImageModels: settings.tongyiWanxiangImageModels,
-                          tongyiWanxiangEditModels: settings.tongyiWanxiangEditModels,
-                          tongyiWanxiangDurations: settings.tongyiWanxiangDurations,
-                          tongyiWanxiangResolutions: settings.tongyiWanxiangResolutions,
-                          tongyiWanxiangRatios: settings.tongyiWanxiangRatios,
-                          videoResolutions: settings.videoResolutions,
-                          videoAspectRatios: settings.videoAspectRatios,
-                          modelProtocolRegistry: settings.modelProtocolRegistry,
-                          textModelApiBindings: settings.textModelApiBindings,
-                          textModelProtocolBindings: settings.textModelProtocolBindings,
-                          imageModelApiBindings: settings.imageModelApiBindings,
-                          imageModelProtocolBindings: settings.imageModelProtocolBindings,
-                          videoModelApiBindings: settings.videoModelApiBindings,
-                          videoModelProtocolBindings: settings.videoModelProtocolBindings,
-                          audioModelApiBindings: settings.audioModelApiBindings,
-                          audioModelProtocolBindings: settings.audioModelProtocolBindings,
-	                          storedGlobalConfigs: settings.storedGlobalConfigs,
-	                          activeStoredGlobalConfigId: settings.activeStoredGlobalConfigId,
-	                        } : {
-	                          modelProtocolRegistry: settings.modelProtocolRegistry,
-	                          textModelApiBindings: settings.textModelApiBindings,
-	                          textModelProtocolBindings: settings.textModelProtocolBindings,
-	                          imageModelApiBindings: settings.imageModelApiBindings,
-	                          imageModelProtocolBindings: settings.imageModelProtocolBindings,
-	                          videoModelApiBindings: settings.videoModelApiBindings,
-	                          videoModelProtocolBindings: settings.videoModelProtocolBindings,
-	                          audioModelApiBindings: settings.audioModelApiBindings,
-	                          audioModelProtocolBindings: settings.audioModelProtocolBindings,
-	                          seedanceResolutions: settings.seedanceResolutions,
-	                          seedanceRatios: settings.seedanceRatios,
-	                          storedGlobalConfigs: settings.storedGlobalConfigs,
-	                          activeStoredGlobalConfigId: settings.activeStoredGlobalConfigId,
-	                        });
-                      shouldSeedBuiltinAgents &&
-                        Object.assign(storagePatch, {
-                          agents: settings.agents,
-                          selectedAgentId: settings.selectedAgentId,
-                          agentConversations: settings.agentConversations,
-                        });
-	                      chrome.storage?.local?.set(storagePatch);
-                    }
+                  // Version this policy separately from the optional provider catalog.
+                  // On upgrade and on a fresh profile, the saved catalog is authoritative:
+                  // absent lists stay empty; no preset, binding or legacy role is injected.
+                  if (!Object.prototype.hasOwnProperty.call(settings, `modelCatalogInitializationVersion`)) {
+                    chrome.storage?.local?.set({ modelCatalogInitializationVersion: 1 });
                   }
                   let jixinDocUrlStoragePatch = {};
                   wanjuanIsLegacyJixinDocUrl(settings.configButlerDocUrl) &&
@@ -716,9 +635,7 @@ export function usePluginEnvEffect(deps: UsePluginEnvEffectDeps) {
                       JSON.stringify(settings.videoModelRequestProfiles || {}, null, 2),
                     ),
                     hasSetting(`seedanceModel`) && setSeedanceModel(settings.seedanceModel || ``),
-                    hasSetting(`tianjiSeedanceModel`) ?
-                    setTianjiSeedanceModel(settings.tianjiSeedanceModel || ``) :
-                    setTianjiSeedanceModel(wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TIANJI_SEEDANCE_MODELS)),
+                    hasSetting(`tianjiSeedanceModel`) && setTianjiSeedanceModel(settings.tianjiSeedanceModel || ``),
                     hasSetting(`seedanceDurations`) &&
                     setSeedanceDurations(settings.seedanceDurations || ``),
                     hasSetting(`seedanceResolutions`) &&

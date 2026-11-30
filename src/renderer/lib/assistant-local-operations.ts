@@ -56,8 +56,8 @@ const destinations: Record<AssistantDestination, readonly string[]> = {
   agents:["智能体","智能體","智慧體","agents"], workspace:["工作空间","工作空間","workspace"], settings:["设置","設定","settings"],
   account:["账号设置","帳號設定","账户设置","帳戶設定","我的账号","我的帳號","我的账户","我的帳戶","account settings","my account"],
   appearance:["外观设置","外觀設定","外观与通用","外觀與通用","appearance settings","appearance & general"],
-  api:["api配置","api设置","api設定","api config","api settings"],
-  models:["模型配置","模型设置","模型設定","model settings","model config"],
+  api:["api配置","api设置","api設定","api config","api settings","服务连接","服務連線","connections"],
+  models:["模型配置","模型设置","模型設定","model settings","model config","模型与连接","模型與連線","models & connections"],
   generation:["生成与下载","生成與下載","生成设置","生成設定","generation settings","generation and downloads","generation & downloads"],
 };
 /** Main views can open independently of settings, but settings pages require a reliable read. */

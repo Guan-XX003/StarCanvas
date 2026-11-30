@@ -126,7 +126,8 @@
         window.fetch = async (input, init) => {
           const method = requestMethod(input, init);
           const rawUrl = requestUrl(input);
-          if (!shouldProxy(rawUrl, method)) return nativeFetch(input, init);
+          const strictRelay = init?.starcanvasStrictRelay === true;
+          if (!strictRelay && !shouldProxy(rawUrl, method)) return nativeFetch(input, init);
           const request = input instanceof Request ? new Request(input, init) : new Request(input, init);
           const requestId = `main-world-fetch-${Date.now()}-${Math.random().toString(16).slice(2)}`;
           const signal = init?.signal || input?.signal || null;
@@ -143,6 +144,7 @@
               url: request.url,
               method: request.method,
               headers,
+              strictRelay,
               bodyBase64: await bodyBase64FromRequest(request)
             });
             if (result?.aborted || signal?.aborted) throw abortError();

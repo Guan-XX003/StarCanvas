@@ -2,22 +2,19 @@
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
-  BrainCircuit,
   CloudUpload,
+  CircleHelp,
   DatabaseBackup,
   KeyRound,
-  Orbit,
   Palette,
   Puzzle,
   Sparkles,
   UserRound,
 } from "lucide-react";
-import { extractJsonBlock, formatExtensionToolError, formatStorageBytes, normalizeThemeMode } from "../lib/app-utils";
+import { formatExtensionToolError, formatStorageBytes, normalizeThemeMode } from "../lib/app-utils";
 import { WANJUAN_CUSTOM_EMPTY_GLOBAL_CONFIG_ID } from "../lib/global-config";
 import { WANJUAN_JIXIN_DEFAULT_API_URL } from "../lib/jixin-catalog";
 import { WanJuanAudioModelSettingsPanel } from "../components/audio-model-settings-panel";
-import { WanJuanConfigButlerBatchModal } from "../components/config-butler-batch-modal";
-import { WanJuanConfigButlerSettingsPanel } from "../components/config-butler-settings-panel";
 import { WanJuanGlobalConfigPresetsPanel } from "../components/global-config-presets-panel";
 import { WanJuanImageModelSettingsPanel } from "../components/image-model-settings-panel";
 import { WanJuanSeedanceSettingsPanel } from "../components/seedance-settings-panel";
@@ -32,6 +29,8 @@ import { WanJuanTextModelSettingsPanel } from "../components/text-model-settings
 import { WanJuanTtsMusicSettingsPanel } from "../components/tts-music-settings-panel";
 import { WanJuanVideoModelSettingsPanel } from "../components/video-model-settings-panel";
 import { getAccountState, subscribeAccount } from "../lib/account";
+import { ModelConnectionsSettings, modelConnectionsCopy } from "./model-connections-settings";
+import { guideCopy, openAppGuide } from "../lib/app-guide";
 
 const WANJUAN_ONE_STOP_CENTER_URL_KEY = `wanjuan.oneStopCenterUrl.v1`;
 
@@ -51,6 +50,7 @@ export function WanJuanSettingsSectionB(props: any) {
   const account = useSyncExternalStore(subscribeAccount, getAccountState, getAccountState);
   const enterpriseSettingsManaged = account.enterprise?.connected === true && account.enterprise?.mode !== "host";
   const [managedLockNotice, setManagedLockNotice] = useState("");
+  const [providerSiteOpen, setProviderSiteOpen] = useState(false);
   const settingsT = (text: string) =>
     (globalThis as any).wanjuanI18nRuntime?.t?.(text, props.appLanguage) || text;
   const [oneStopCenterUrl, setOneStopCenterUrl] = useState(() => {
@@ -63,12 +63,13 @@ export function WanJuanSettingsSectionB(props: any) {
   const [oneStopCenterUrlInput, setOneStopCenterUrlInput] = useState(oneStopCenterUrl);
   const applyOneStopCenterUrl = () => {
     const normalized = normalizeOneStopCenterUrl(oneStopCenterUrlInput);
-    if (!normalized) return;
+    if (!normalized) return false;
     setOneStopCenterUrl(normalized);
     setOneStopCenterUrlInput(normalized);
     try {
       window.localStorage?.setItem(WANJUAN_ONE_STOP_CENTER_URL_KEY, normalized);
     } catch {}
+    return true;
   };
   const resetOneStopCenterUrl = () => {
     setOneStopCenterUrl(WANJUAN_JIXIN_DEFAULT_API_URL);
@@ -152,7 +153,6 @@ export function WanJuanSettingsSectionB(props: any) {
     refreshExtensionToolStatus,
     refreshStorageOptimizationStatus,
     removeSeedancePortrait,
-    resetJixinDefaultConfiguration,
     resetSeedancePortraitForm,
     restoreStorageOptimizationTrash,
     runConfigButler,
@@ -305,9 +305,11 @@ export function WanJuanSettingsSectionB(props: any) {
     updateInfo,
     videoModelSettingsExpanded,
   } = props;
+  const connectionTab = activeSettingsTab === `api` || activeSettingsTab === `models`;
+  const connectionsT = modelConnectionsCopy(appLanguage);
   const selectSettingsTab = (tab: string) => {
     if (enterpriseSettingsManaged && [`api`, `models`, `cloud`].includes(tab)) {
-      setManagedLockNotice(tab === `api` ? `API 配置` : tab === `models` ? `模型配置` : `上传与直链`);
+      setManagedLockNotice(tab === `cloud` ? `上传与直链` : connectionsT.title);
       return;
     }
     setActiveSettingsTab(tab);
@@ -350,22 +352,9 @@ export function WanJuanSettingsSectionB(props: any) {
                       children: settingsT(`模型服务`),
                     }),
                     jsxs(`button`, {
-                      onClick: () => setActiveSettingsTab(`oneStop`),
-                      className: `text-left px-3 py-2.5 rounded-lg text-sm transition-colors mb-1.5 flex items-center gap-2 wanjuan-settings-nav-item ${activeSettingsTab === `oneStop` ? `wanjuan-settings-nav-item-active bg-[#252525] text-emerald-300 font-bold border border-[#333] shadow-sm` : `text-gray-300 hover:bg-[#222] hover:text-gray-100 border border-transparent`}`,
-	                    children: [
-                        jsx(Orbit, {
-                          className: `wanjuan-settings-nav-icon`,
-                          size: 16,
-                          strokeWidth: 1.8,
-                          "aria-hidden": `true`,
-                        }),
-                        settingsT(`一站式中心`),
-                      ],
-                    }),
-                    jsxs(`button`, {
-                      onClick: () => selectSettingsTab(`api`),
+                      onClick: () => selectSettingsTab(`models`),
                       title: enterpriseSettingsManaged ? settingsT(`由企业网关管理`) : ``,
-                      className: `text-left px-3 py-2.5 rounded-lg text-sm transition-colors mb-1.5 flex items-center gap-2 wanjuan-settings-nav-item ${enterpriseSettingsManaged ? `wanjuan-settings-nav-item-managed` : ``} ${activeSettingsTab === `api` ? `wanjuan-settings-nav-item-active bg-[#252525] text-cyan-300 font-bold border border-[#333] shadow-sm` : `text-gray-300 hover:bg-[#222] hover:text-gray-100 border border-transparent`}`,
+                      className: `text-left px-3 py-2.5 rounded-lg text-sm transition-colors mb-1.5 flex items-center gap-2 wanjuan-settings-nav-item ${enterpriseSettingsManaged ? `wanjuan-settings-nav-item-managed` : ``} ${connectionTab ? `wanjuan-settings-nav-item-active bg-[#252525] text-cyan-300 font-bold border border-[#333] shadow-sm` : `text-gray-300 hover:bg-[#222] hover:text-gray-100 border border-transparent`}`,
                       children: [
                         jsx(KeyRound, {
                           className: `wanjuan-settings-nav-icon`,
@@ -373,22 +362,7 @@ export function WanJuanSettingsSectionB(props: any) {
                           strokeWidth: 1.8,
                           "aria-hidden": `true`,
                         }),
-	                        settingsT(`API 配置`),
-                        enterpriseSettingsManaged && jsx(`span`, { className: `wanjuan-settings-managed-lock`, children: `🔒` }),
-                      ],
-                    }),
-                    jsxs(`button`, {
-                      onClick: () => selectSettingsTab(`models`),
-                      title: enterpriseSettingsManaged ? settingsT(`由企业网关管理`) : ``,
-                      className: `text-left px-3 py-2.5 rounded-lg text-sm transition-colors mb-1.5 flex items-center gap-2 wanjuan-settings-nav-item ${enterpriseSettingsManaged ? `wanjuan-settings-nav-item-managed` : ``} ${activeSettingsTab === `models` ? `wanjuan-settings-nav-item-active bg-[#252525] text-purple-400 font-bold border border-[#333] shadow-sm` : `text-gray-300 hover:bg-[#222] hover:text-gray-100 border border-transparent`}`,
-                      children: [
-                        jsx(BrainCircuit, {
-                          className: `wanjuan-settings-nav-icon`,
-                          size: 16,
-                          strokeWidth: 1.8,
-                          "aria-hidden": `true`,
-                        }),
-	                        settingsT(`模型配置`),
+	                        connectionsT.title,
                         enterpriseSettingsManaged && jsx(`span`, { className: `wanjuan-settings-managed-lock`, children: `🔒` }),
                       ],
                     }),
@@ -455,6 +429,12 @@ export function WanJuanSettingsSectionB(props: any) {
                         "aria-hidden": `true`,
 	                      }), settingsT(`外观与通用`)],
                     }),
+                    jsxs(`button`, {
+                      type: `button`,
+                      onClick: () => openAppGuide(),
+                      className: `text-left px-3 py-2.5 rounded-lg text-sm transition-colors flex items-center gap-2 wanjuan-settings-nav-item text-gray-300 border border-transparent`,
+                      children: [jsx(CircleHelp, {className:`wanjuan-settings-nav-icon`,size:16,"aria-hidden":true}), guideCopy(appLanguage).help + ` · ` + guideCopy(appLanguage).title],
+                    }),
                   ],
                 }),
 		                jsx(`div`, {
@@ -513,89 +493,6 @@ export function WanJuanSettingsSectionB(props: any) {
   users,
   wanjuanT,
 }),
-                      activeSettingsTab === `oneStop` &&
-                      jsxs(`div`, {
-                        className: `space-y-4 wanjuan-settings-section`,
-                        children: [
-                          jsxs(`div`, {
-                            className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 shadow-sm border border-[#222] wanjuan-settings-card`,
-                            children: [
-                              jsxs(`div`, {
-                                className: `flex justify-between items-center gap-3 p-4 border-b border-[#222] wanjuan-settings-card-header`,
-                                children: [
-                                  jsxs(`div`, {
-                                    children: [
-                                      jsxs(`h2`, {
-                                        className: `font-bold text-gray-200 text-sm flex items-center gap-2 wanjuan-settings-card-title`,
-                                        children: [
-                                          jsx(`span`, {
-                                            className: `wanjuan-skeuo-icon wanjuan-skeuo-icon-one-stop`,
-                                            children: `🌐`,
-                                          }),
-                                          ` 一站式中心`,
-                                        ],
-                                      }),
-                                      jsx(`p`, {
-                                        className: `text-[11px] text-gray-500 mt-1 wanjuan-settings-help`,
-                                        children: `在应用内打开自定义的模型服务管理网站。`,
-                                      }),
-                                    ],
-                                  }),
-                                  jsx(`a`, {
-                                    href: oneStopCenterUrl,
-                                    target: `_blank`,
-                                    rel: `noreferrer`,
-                                    className: `px-3 py-2 rounded-lg border border-[#333] bg-[#222] text-xs text-gray-300 hover:bg-[#2a2a2a] hover:text-white transition-colors whitespace-nowrap`,
-                                    children: `外部打开`,
-                                  }),
-                                ],
-                              }),
-                              jsxs(`div`, {
-                                className: `flex items-center gap-2 px-4 py-3 border-b border-[#222] wanjuan-settings-card-body`,
-                                children: [
-                                  jsx(`input`, {
-                                    type: `url`,
-                                    value: oneStopCenterUrlInput,
-                                    onChange: (event) => setOneStopCenterUrlInput(event.target.value),
-                                    onKeyDown: (event) => {
-                                      if (event.key === `Enter`) applyOneStopCenterUrl();
-                                    },
-                                    className: `min-w-0 flex-1 bg-[#121212] border border-[#333] rounded-lg px-3 py-2 text-xs text-gray-200 outline-none focus:border-blue-500 wanjuan-settings-control`,
-                                    placeholder: `https://example.com`,
-                                    "aria-label": `一站式中心网址`,
-                                  }),
-                                  jsx(`button`, {
-                                    type: `button`,
-                                    onClick: applyOneStopCenterUrl,
-                                    className: `shrink-0 px-3 py-2 rounded-lg border border-[#333] bg-[#222] text-xs text-gray-200 hover:bg-[#2a2a2a] transition-colors`,
-                                    children: `打开`,
-                                  }),
-                                  jsx(`button`, {
-                                    type: `button`,
-                                    onClick: resetOneStopCenterUrl,
-                                    className: `shrink-0 px-3 py-2 rounded-lg border border-[#333] bg-transparent text-xs text-gray-400 hover:bg-[#222] hover:text-gray-200 transition-colors`,
-                                    children: `恢复默认`,
-                                  }),
-                                ],
-                              }),
-                              jsx(`div`, {
-                                className: `bg-[#0f0f0f]`,
-                                style: {
-                                  height: `calc(100vh - 220px)`,
-                                  minHeight: 600,
-                                },
-                                children: jsx(`webview`, {
-                                  key: oneStopCenterUrl,
-                                  src: oneStopCenterUrl,
-                                  className: `w-full h-full bg-white`,
-                                  allowpopups: `true`,
-                                  partition: `persist:wanjuan-one-stop-center`,
-                                }),
-                              }),
-                            ],
-                          }),
-                        ],
-                      }),
                       activeSettingsTab === `cloud` &&
                       jsx(WanJuanSettingsCloudTab, {
   applyLitterboxUploadPreset,
@@ -655,11 +552,18 @@ export function WanJuanSettingsSectionB(props: any) {
   installExtensionTool,
   refreshExtensionToolStatus,
 }),
-	                      (activeSettingsTab === `api` || activeSettingsTab === `models`) &&
-                      jsxs(`div`, {
+                      connectionTab && !enterpriseSettingsManaged && jsx(ModelConnectionsSettings, {
+                        language: appLanguage, section: activeSettingsTab, selectSection: selectSettingsTab,
+                        settings: props.connectionSettings, account, isVisible: activeView === `settings`,
+                        ready: props.connectionsReady,
+                        onAssistant: props.onConfigureWithAssistant,
+                        onOpenBackup: () => setActiveSettingsTab(`data`),
+                        onImport: props.onImportModelTemplate,
+                        onAddConnection: () => setApiConfigs(current => [...current, { id: crypto.randomUUID(), name: ``, url: ``, key: ``, protocolFormat: `auto` }]),
+                        editor: jsx(WanJuanSettingsApiConfigSection, { apiConfigs, setApiConfigs, appLanguage }),
+                        advanced: jsxs(`div`, {
                         className: `space-y-6 wanjuan-settings-section`,
                         children: [
-                          activeSettingsTab === `models` &&
                           jsx(`div`, {
                             className: `flex justify-end`,
                             children: jsx(`button`, {
@@ -674,13 +578,6 @@ export function WanJuanSettingsSectionB(props: any) {
                                 `展开全部高级设置`,
                             }),
                           }),
-                          activeSettingsTab === `api` &&
-                          jsx(WanJuanSettingsApiConfigSection, {
-  apiConfigs,
-  resetJixinDefaultConfiguration,
-  setApiConfigs,
-}),
-                          activeSettingsTab === `api` &&
                           jsxs(`div`, {
                             className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 pb-4 shadow-sm border border-[#222] wanjuan-settings-card wanjuan-stored-global-config-card`,
                             children: [
@@ -697,7 +594,7 @@ export function WanJuanSettingsSectionB(props: any) {
                                             className: `wanjuan-skeuo-icon wanjuan-skeuo-icon-api`,
                                             children: `🗂️`,
                                           }),
-                                          ` 已存储统一全局配置`,
+                                          ` 配置方案`,
                                           jsx(`span`, {
                                             className: `rounded-full border px-2 py-0.5 text-[10px] font-medium wanjuan-stored-global-config-count`,
                                             children: `${(storedGlobalConfigs || []).length || 0} 个`,
@@ -736,97 +633,6 @@ export function WanJuanSettingsSectionB(props: any) {
 }),
                             ],
                           }),
-                          false,
-	                          activeSettingsTab === `api` &&
-                          jsxs(`div`, {
-                            className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 pb-4 shadow-sm border border-[#222] wanjuan-settings-card`,
-                            children: [
-                              jsxs(`div`, {
-                                className: `flex justify-between items-center p-4 border-b border-[#222] wanjuan-settings-card-header`,
-                                children: [
-                                  jsxs(`h2`, {
-                                    className: `font-bold text-gray-200 text-sm flex items-center gap-2 wanjuan-settings-card-title`,
-                                    children: [
-                                      jsx(`span`, {
-                                        className: `wanjuan-skeuo-icon wanjuan-skeuo-icon-butler`,
-                                        children: `🤖`,
-                                      }),
-                                      ` 配置管家`,
-                                    ],
-                                  }),
-                                  jsxs(`div`, {
-                                    className: `flex items-center gap-3`,
-                                    children: [
-                                      jsx(`div`, {
-                                        className: `text-[10px] text-gray-500 hidden md:block`,
-                                        children: `给文档、模型，并选择统一 API 配置，自动识别并应用模型配置`,
-                                      }),
-                                      jsx(`button`, {
-                                        type: `button`,
-                                        onClick: () =>
-                                          setConfigButlerExpanded(
-                                            !configButlerExpanded,
-                                          ),
-                                        className: `px-2.5 py-1 rounded-md border border-[#333] bg-[#222] text-[11px] text-gray-300 hover:bg-[#2a2a2a] transition-colors wanjuan-settings-button wanjuan-settings-chip-button ${configButlerExpanded ? `wanjuan-settings-chip-button-open` : ``}`,
-                                        children: configButlerExpanded ?
-                                          `收起` :
-                                          `展开`,
-                                      }),
-                                    ],
-                                  }),
-                                ],
-                              }),
-                              configButlerExpanded &&
-                              jsx(WanJuanConfigButlerSettingsPanel, {
-  activeStoredGlobalConfigId,
-  apiConfigs,
-  applyConfigButlerResult,
-  applyStoredGlobalConfig,
-  configButlerAgentExpanded,
-  configButlerUseAssistant,
-  setConfigButlerUseAssistant: props.setConfigButlerUseAssistant,
-  appLanguage,
-  configButlerApiKey,
-  configButlerApiUrl,
-  configButlerBatchItems,
-  configButlerBatchLoading,
-  configButlerDocUrl,
-  configButlerLoading,
-  configButlerResultStale,
-  setConfigButlerResultStale: props.setConfigButlerResultStale,
-  configButlerMode,
-  configButlerModel,
-  configButlerProtocol,
-  configButlerResultText,
-  configButlerTargetApiConfigId,
-  configButlerTargetCategory,
-  configButlerTargetModel,
-  extractJsonBlock,
-  globalConfigPresetsExpanded,
-  runConfigButler,
-  runConfigButlerBatch,
-  saveStoredGlobalConfigApiDocUrl,
-  setActiveStoredGlobalConfigId,
-  setConfigButlerAgentExpanded,
-  setConfigButlerApiKey,
-  setConfigButlerApiUrl,
-  setConfigButlerBatchModalOpen,
-  setConfigButlerDocUrl,
-  setConfigButlerMode,
-  setConfigButlerModel,
-  setConfigButlerProtocol,
-  setConfigButlerResultText,
-  setConfigButlerTargetApiConfigId,
-  setConfigButlerTargetCategory,
-  setConfigButlerTargetModel,
-  setGlobalConfigPresetsExpanded,
-  setStoredGlobalConfigs,
-  showToast2,
-  storedGlobalConfigs,
-}),
-                            ],
-                          }),
-                          activeSettingsTab === `models` &&
                           jsxs(`div`, {
                             className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 pb-4 shadow-sm border border-[#222] wanjuan-settings-card`,
                             children: [
@@ -861,7 +667,6 @@ export function WanJuanSettingsSectionB(props: any) {
 }),
                             ],
                           }),
-                          activeSettingsTab === `models` &&
                           jsxs(`div`, {
                             className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 pb-4 shadow-sm border border-[#222] wanjuan-settings-card`,
                             children: [
@@ -900,7 +705,6 @@ export function WanJuanSettingsSectionB(props: any) {
 }),
                             ],
                           }),
-                          activeSettingsTab === `models` &&
                           jsxs(`div`, {
                             className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 pb-4 shadow-sm border border-[#222] wanjuan-settings-card`,
                             children: [
@@ -943,7 +747,6 @@ export function WanJuanSettingsSectionB(props: any) {
 }),
                             ],
                           }),
-                          activeSettingsTab === `models` &&
                           jsxs(`div`, {
                             className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 pb-4 shadow-sm border border-[#222] wanjuan-settings-card wanjuan-seedance-settings-card ${tianjiSeedanceSettingsMode === `tianji` ? `wanjuan-tianji-mode-active` : ``}`,
                             children: [
@@ -1024,7 +827,6 @@ export function WanJuanSettingsSectionB(props: any) {
 }),
                             ],
                           }),
-                          activeSettingsTab === `models` &&
                           jsxs(`div`, {
                             className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 pb-4 shadow-sm border border-[#222] wanjuan-settings-card`,
                             children: [
@@ -1059,15 +861,6 @@ export function WanJuanSettingsSectionB(props: any) {
 }),
 	                            ],
 	                          }),
-	                          configButlerBatchModalOpen &&
-	                          jsx(WanJuanConfigButlerBatchModal, {
-  applyConfigButlerBatchResults,
-  configButlerBatchActiveCategory,
-  configButlerBatchItems,
-  setConfigButlerBatchActiveCategory,
-  setConfigButlerBatchItems,
-  setConfigButlerBatchModalOpen,
-}),
 	                          activeSettingsTab === `models` &&
 	                          jsxs(`div`, {
 	                            className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 pb-4 shadow-sm border border-[#222] wanjuan-settings-card`,
@@ -1103,8 +896,91 @@ export function WanJuanSettingsSectionB(props: any) {
 }),
 	                            ],
 	                          }),
-	                        ],
-	                      }),
+                      jsxs(`div`, {
+                        className: `space-y-4 wanjuan-settings-section`,
+                        children: [
+                          jsxs(`div`, {
+                            className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 shadow-sm border border-[#222] wanjuan-settings-card`,
+                            children: [
+                              jsxs(`div`, {
+                                className: `flex justify-between items-center gap-3 p-4 border-b border-[#222] wanjuan-settings-card-header`,
+                                children: [
+                                  jsxs(`div`, {
+                                    children: [
+                                      jsxs(`h2`, {
+                                        className: `font-bold text-gray-200 text-sm flex items-center gap-2 wanjuan-settings-card-title`,
+                                        children: [
+                                          jsx(`span`, {
+                                            className: `wanjuan-skeuo-icon wanjuan-skeuo-icon-one-stop`,
+                                            children: `🌐`,
+                                          }),
+                                          ` 一站式中心`,
+                                        ],
+                                      }),
+                                      jsx(`p`, {
+                                        className: `text-[11px] text-gray-500 mt-1 wanjuan-settings-help`,
+                                        children: `在应用内打开自定义的模型服务管理网站。`,
+                                      }),
+                                    ],
+                                  }),
+                                  jsx(`a`, {
+                                    href: oneStopCenterUrl,
+                                    target: `_blank`,
+                                    rel: `noreferrer`,
+                                    className: `px-3 py-2 rounded-lg border border-[#333] bg-[#222] text-xs text-gray-300 hover:bg-[#2a2a2a] hover:text-white transition-colors whitespace-nowrap`,
+                                    children: `外部打开`,
+                                  }),
+                                ],
+                              }),
+                              jsxs(`div`, {
+                                className: `flex items-center gap-2 px-4 py-3 border-b border-[#222] wanjuan-settings-card-body`,
+                                children: [
+                                  jsx(`input`, {
+                                    type: `url`,
+                                    value: oneStopCenterUrlInput,
+                                    onChange: (event) => setOneStopCenterUrlInput(event.target.value),
+                                    onKeyDown: (event) => {
+                                      if (event.key === `Enter`) applyOneStopCenterUrl();
+                                    },
+                                    className: `min-w-0 flex-1 bg-[#121212] border border-[#333] rounded-lg px-3 py-2 text-xs text-gray-200 outline-none focus:border-blue-500 wanjuan-settings-control`,
+                                    placeholder: `https://example.com`,
+                                    "aria-label": `一站式中心网址`,
+                                  }),
+                                  jsx(`button`, {
+                                    type: `button`,
+                                    onClick: () => { if (applyOneStopCenterUrl()) setProviderSiteOpen(true); },
+                                    className: `shrink-0 px-3 py-2 rounded-lg border border-[#333] bg-[#222] text-xs text-gray-200 hover:bg-[#2a2a2a] transition-colors`,
+                                    children: `打开`,
+                                  }),
+                                  jsx(`button`, {
+                                    type: `button`,
+                                    onClick: resetOneStopCenterUrl,
+                                    className: `shrink-0 px-3 py-2 rounded-lg border border-[#333] bg-transparent text-xs text-gray-400 hover:bg-[#222] hover:text-gray-200 transition-colors`,
+                                    children: `恢复默认`,
+                                  }),
+                                ],
+                              }),
+                              providerSiteOpen && jsx(`div`, {
+                                className: `bg-[#0f0f0f]`,
+                                style: {
+                                  height: `calc(100vh - 220px)`,
+                                  minHeight: 600,
+                                },
+                                children: jsx(`webview`, {
+                                  key: oneStopCenterUrl,
+                                  src: oneStopCenterUrl,
+                                  className: `w-full h-full bg-white`,
+                                  allowpopups: `true`,
+                                  partition: `persist:wanjuan-one-stop-center`,
+                                }),
+                              }),
+                            ],
+                          }),
+                        ],
+                      }),
+                        ],
+                      }),
+                      }),
                       activeSettingsTab === `data` &&
                       jsx(WanJuanSettingsDataTab, {
   BACKUP_MODULE_LABELS,

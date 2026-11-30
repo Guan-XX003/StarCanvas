@@ -8,6 +8,7 @@ import { WANJUAN_DEFAULT_SEEDANCE_UPLOAD_MODE } from "../lib/upload-defaults";
 import { mediaUrlToDataUrl } from "../lib/reference-media";
 import { readAgentAttachmentFileAsDataUrl, releaseAgentAttachment, sanitizeAgentConversationText, selectKnowledgeChunksForQuery } from "../lib/agent";
 import { resolveModelApiBindingIdHelper, resolveModelProtocolBindingHelper } from "../lib/model-binding";
+import { wanjuanBoundConnectionKey } from "../lib/managed-relay";
 import { serializeErrorPreview } from "../lib/log-utils";
 import { containsLikelyAssistantSecret } from "../lib/assistant-onboarding";
 import {readAssistantTextResponse} from '../lib/assistant-text-stream';
@@ -251,8 +252,8 @@ export function createAgentMessageSender(deps: UseSendAgentMessageDeps, options:
                   selectedAgent.apiConfigId ||
                   textApiConfigId,
                   apiBinding = apiConfigs.find((binding) => binding.id === apiBindingId),
-                  apiUrl = apiBinding?.url || textApiUrl,
-                  apiKey = apiBinding?.key || textApiKey,
+                  apiUrl = apiBinding ? (apiBinding.url || ``) : textApiUrl,
+                  apiKey = apiBinding ? wanjuanBoundConnectionKey(apiBinding) : textApiKey,
                   baseUrl = String(apiUrl || ``).replace(/\/$/, ``),
                   apiHost = (() => {
                     try {

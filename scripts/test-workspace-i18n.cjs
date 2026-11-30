@@ -447,7 +447,9 @@ assert.match(bundleSource, /children: wanjuanCanvasT\(`项目加载中\.\.\.`\)/
 assert.match(bundleSource, /children: wanjuanT\(`工作空间`\)/, "workspace navigation should render directly from appLanguage");
 const agentSource = fs.readFileSync(path.join(root, "src/renderer/components/WanJuanSettingsSectionA.tsx"), "utf8");
 const assistantSource = fs.readFileSync(path.join(root, "src/renderer/components/assistant-onboarding.tsx"), "utf8");
-assert.match(assistantSource, /<span data-wanjuan-i18n-skip>\{item\.text\}<\/span>/, "model reply text must be excluded from DOM translation");
+const modelQuoteSource = fs.readFileSync(path.join(root, "src/renderer/components/assistant-model-quote.tsx"), "utf8");
+assert.match(assistantSource, /<AssistantModelQuote text=\{item\.text\}/, "model replies use the non-translated presentation");
+assert.match(modelQuoteSource, /<span data-wanjuan-i18n-skip>\{text\}<\/span>/, "model reply text must be excluded from DOM translation");
 assert.match(assistantSource, /<p data-wanjuan-i18n-skip className=\{item\.role/, "user message text must be excluded from DOM translation");
 assert.match(agentSource, /"data-wanjuan-i18n-skip": true,[\s\S]*?children: message\.content/, "agent message text must be excluded from DOM translation");
 assert.match(agentSource, /"data-message-id": message\.id/, "agent message wrappers should expose stable message identity");

@@ -95,7 +95,7 @@ export function WanJuanGlobalTasksPanel({
 	                                            typeof task.id === "string" && task.id.trim() && task.id.length <= 1024 && classifyAssistantTaskStatus(task) === "failed" ?
 	                                            jsx(`button`, {
 	                                              type: `button`,
-	                                              onClick: () => { if (typeof onInspectTask === "function") onInspectTask(task.id); else if (requestAssistantTaskInspection(task.id)) setIsOpen(false); },
+	                                              onClick: () => { if (typeof onInspectTask === "function") onInspectTask(task.id, task.nodeId); else if (requestAssistantTaskInspection(task.id)) setIsOpen(false); },
 	                                              className: `text-[10px] text-gray-300 hover:text-white rounded px-1.5 py-0.5 whitespace-nowrap wanjuan-task-card-icon-action is-inspect`,
 	                                              title: taskT(`用助手排查此任务`),
 	                                              "aria-label": taskT(`用助手排查此任务`),

@@ -14,6 +14,12 @@ import { memo as reactMemo, useEffect, useRef, useState, type CSSProperties } fr
 import { Position, useNodeConnections, useNodesData, useReactFlow } from "@xyflow/react";
 import { CircleAlert, RefreshCw, Download, Settings2 } from "lucide-react";
 import { resolveModelApiBindingIdHelper } from "../lib/model-binding";
+import { wanjuanBoundConnectionKey } from "../lib/managed-relay";
+import {recordedFailureRoute,recordNodeLocalFailure} from '../lib/assistant-node-diagnosis';
+import {safeGenerationError} from '../lib/custom-task-error';
+import {resolveRelaySelection} from '../lib/relay-catalog';
+import {relayFetchFor} from '../lib/relay-network';
+import {relayRunReceipt} from '../lib/relay-verification';
 import { wanjuanIsPublicHttpMediaUrl, wanjuanNormalizeReferenceMediaUrl, wanjuanUploadMediaToPublicUrl } from "../lib/reference-media";
 import { useWanJuanMediaBudget } from "../lib/media-budget";
 import { WanJuanNodeHandle } from "./render-mode";
@@ -57,8 +63,8 @@ function resolveSunoApiConfig(data: any): { url: string; key: string; configId: 
     usable[0] ||
     null;
   return {
-    url: preferred?.url || data?.audioApiUrl || "",
-    key: preferred?.key || data?.audioApiKey || "",
+    url: preferred ? (preferred.url || "") : (data?.audioApiUrl || ""),
+    key: preferred ? wanjuanBoundConnectionKey(preferred) : (data?.audioApiKey || ""),
     configId: preferred?.id || "",
   };
 }
@@ -232,9 +238,13 @@ export const WanJuanSunoMusicNode = reactMemo(({ id: nodeId, data: nodeData }: a
 
   const run = async () => {
     if (runningRef.current || data.loading) return;
-    const { url, key, configId } = resolveSunoApiConfig(data);
-    if (!url || !key) {
-      updateNodeData(nodeId, { errorMessage: `请先在设置里配置 Suno 的 API（base 指向你的 newapi 站点）并绑定 ${SUNO_MODEL_NAME} 模型` });
+    const imported=data.relaySelection&&resolveRelaySelection(data.relaySelection,data.apiConfigs||[],data.modelProtocolRegistry||{},['music']);
+    const { url, key, configId } = imported?{url:imported.config.url||'',key:wanjuanBoundConnectionKey(imported.config),configId:imported.config.id}:data.relaySelection?{url:'',key:'',configId:''}:resolveSunoApiConfig(data);
+    const modelName=imported?.route.model||mv;
+    const diagnosisRoute={category:'music' as const,modelName,apiConfigId:configId,apiBaseUrl:url,scope:imported?'node' as const:'special' as const,...relayRunReceipt(imported||null)};
+    if (!url || !key || data.relaySelection&&!imported) {
+      recordNodeLocalFailure({nodeId,projectId:data.projectId,route:{...diagnosisRoute,...(url&&!key?{localProblem:'missing_key' as const}:{})},reason:'Suno 服务地址或凭据未配置',
+        updateNode:patch=>updateNodeData(nodeId,patch),updateTasks:data.updateGlobalTasks});
       data.onShowToast?.("请先配置 Suno（听音）API");
       return;
     }
@@ -280,25 +290,29 @@ export const WanJuanSunoMusicNode = reactMemo(({ id: nodeId, data: nodeData }: a
       body = buildSunoExtendBody({ continueClipId: continueClipId.trim(), continueAt: continueAt === "" ? null : Number(continueAt), mv, prompt: effectivePrompt, tags, title });
     }
 
-    const itemId = `suno-${nodeId}-${Date.now()}`;
+    const itemId = `suno-${nodeId}-${crypto.randomUUID()}`;
+    if(imported?.protocol.fieldMapping?.model)body[imported.protocol.fieldMapping.model]=modelName;
     runningRef.current = true;
-    updateNodeData(nodeId, { loading: true, errorMessage: undefined, taskId: itemId, progress: 0 });
+    updateNodeData(nodeId, { loading: true, errorMessage: undefined, taskId: itemId, assistantFailedTaskId: undefined, progress: 0 });
     data.updateGlobalTasks?.((items: any[]) => [
       ...items,
       {
         id: itemId, type: "audio", customOutputType: "audio", provider: "suno",
         projectId: data.projectId, nodeId, status: "running", progress: 0, createdAt: Date.now(),
         prompt: (effectivePrompt || title || "Suno 音乐").slice(0, 120),
-        modelName: mv, apiConfigId: configId, apiBaseUrl: url,
+        modelName, apiConfigId: configId, apiBaseUrl: url,
+        ...recordedFailureRoute(diagnosisRoute),
         requestProfile: { requestType: "suno-newapi", submitPath: "/suno/submit/music", pollPath: "/suno/fetch", action },
       },
     ]);
 
     try {
-      const taskId = await submitSunoMusic(url, key, body);
+      const fetchImpl=relayFetchFor(imported?.config,imported?.protocol);
+      const taskId = await submitSunoMusic(url, key, body,fetchImpl,imported?.protocol);
       if (ac.signal.aborted) return; // 提交后若已被停止，不再继续
       updateNodeData(nodeId, { remoteTaskId: taskId });
       const { clips: resultClips } = await pollSunoTask(url, key, taskId, {
+        fetchImpl,protocol:imported?.protocol,
         signal: ac.signal,
         onTick: (status, progress) => {
           const s = progress ? `${status} ${progress}` : status;
@@ -323,8 +337,8 @@ export const WanJuanSunoMusicNode = reactMemo(({ id: nodeId, data: nodeData }: a
         data.updateGlobalTasks?.((items: any[]) => items.map((t) => (t.id === itemId ? { ...t, status: "stopped" } : t)));
         return;
       }
-      const msg = error?.message || "Suno 生成失败";
-      updateNodeData(nodeId, { loading: false, errorMessage: msg, statusText: undefined });
+      const msg = safeGenerationError(error,"media");
+      updateNodeData(nodeId, { loading: false, errorMessage: msg, assistantFailedTaskId:itemId, statusText: undefined });
       data.onShowToast?.(msg);
       data.updateGlobalTasks?.((items: any[]) => items.map((t) => (t.id === itemId ? { ...t, status: "failed", errorMsg: msg } : t)));
     } finally {

@@ -9,3 +9,15 @@ Video model-picker clicks resolve the newly selected model through the same chan
 Unrecognized image/video models without a configured protocol fail before uploads or task submission and preserve the existing result. Established built-in recognizers and explicit channel bindings remain authoritative. Direct Volcengine Ark Seedance 2.5 has an official task path only when no explicit channel protocol overrides it; other gateways must declare their own compatible contract.
 
 Single-model configuration analysis records the selected channel ID locally in its result. Application rejects a changed or missing selected channel and a changed source document, retains existing channel names, and updates copies rather than mutating prior React state. Unselected same-URL matches must be unique and names alone never identify a channel. A failed new analysis preserves the previous editable output but disables application until the user explicitly reviews it; existing protocol safety checks still apply.
+Jixin managed transport requires a device-local explicit opt-in tied to the
+current authenticated account. Electron main substitutes the managed Key only
+for an opaque marker on the exact relay origin while that consent is valid.
+Login or an empty credential alone does not inject a managed credential.
+A saved bound connection owns its URL and key together; request owners do not
+borrow an unrelated default key to fill an empty bound connection.
+Interactive nodes may opt into an imported relay route identified by channel,
+exact provider model ID and capability. This route owns endpoint and protocol
+as one unit; existing node and global model bindings remain the legacy path.
+An explicit route that can no longer be resolved stops generation instead of
+falling back to another connection. Strict relay transport rejects redirects
+and bypasses transport retry; catalog metadata requests are read-only.

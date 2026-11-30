@@ -259,6 +259,9 @@ async function run() {
   managedRelay.setManagedRelayRuntimeState({ status: "pending", managed: true, keyVersion: "" });
   check("pending relay does not inject a managed credential", managedRelay.wanjuanResolveManagedRelayConfig([], ""), undefined);
   managedRelay.setManagedRelayRuntimeState({ status: "active", managed: true, keyVersion: "1" });
+  check("an active relay still needs explicit opt-in", managedRelay.wanjuanResolveManagedRelayConfig([], ""), undefined);
+  check("no implicit token for a saved Jixin URL", managedRelay.wanjuanBoundConnectionKey({url:"https://jixing.guancn.uk"}), "");
+  managedRelay.setManagedRelayRuntimeState({ status: "active", managed: true, optedIn: true, keyVersion: "1" });
   check(
     "active relay injects an ephemeral managed configuration when no saved config exists",
     managedRelay.wanjuanResolveManagedRelayConfig([], "missing"),
@@ -307,7 +310,6 @@ async function run() {
   const accountSettingsSource = readFileSync(join(root, "src/renderer/components/settings-account-tab.tsx"), "utf8");
   const accountRelayWalletSource = readFileSync(join(root, "src/renderer/components/account-relay-wallet.tsx"), "utf8");
   const managedRelaySource = readFileSync(join(root, "src/renderer/lib/managed-relay.ts"), "utf8");
-  const safeApiEffectSource = readFileSync(join(root, "src/renderer/hooks/useSafeEffect19.ts"), "utf8");
   const membershipDialogSource = readFileSync(join(root, "src/renderer/components/membership-benefits-dialog.tsx"), "utf8");
   const imageEditorModalSource = readFileSync(join(root, "src/renderer/components/image-annotate-modal.tsx"), "utf8");
   const mediaEditorsSource = readFileSync(join(root, "src/renderer/hooks/useMediaEditors.ts"), "utf8");
@@ -321,7 +323,8 @@ async function run() {
   check("account center exposes relay wallet and billing surfaces", ["极鑫托管服务", "模型余额", "账单与使用记录"].every((label) => accountRelayWalletSource.includes(label)), true);
   check("relay key is only held temporarily in renderer memory", accountRelayWalletSource.includes("setTimeout(() => setRevealedKey(``), 60_000)") && !accountRelayWalletSource.includes("localStorage"), true);
   check("managed relay uses only an opaque renderer placeholder", managedRelaySource.includes("__WANJUAN_MANAGED_RELAY__") && !managedRelaySource.includes("sk-"), true);
-  check("managed relay never overrides a configured manual key", safeApiEffectSource.includes("String(config.key || ``).trim() || wanjuanManagedRelayPlaceholderFor(config)") && managedRelaySource.includes("if (selected) return selected"), true);
+  check("managed relay never overrides a configured manual key", managedRelay.wanjuanBoundConnectionKey(manualRelayConfig), "manual-secret");
+  check("managed relay does not inject into another host", managedRelay.wanjuanBoundConnectionKey({url:"https://other.example.com"}), "");
   check("managed relay creates only an ephemeral fallback", managedRelaySource.includes("wanjuanResolveManagedRelayConfig") && managedRelaySource.includes("if (!wanjuanManagedRelayAvailable()) return undefined"), true);
   check("account wallet obeys all four feature flags", ["relayAutoProvision", "relayManagedConfig", "relayWalletUi", "relayRedeem"].every((flag) => accountRelayWalletSource.includes(flag)), true);
   check("production auth defaults to OTP unless public capabilities explicitly enable password flows", accountGateSource.includes('useState<"password" | "otp" | "reset">("otp")') && accountGateSource.includes("passwordAuthEnabled") && accountGateSource.includes("passwordRegistrationEnabled") && accountGateSource.includes("passwordResetEnabled"), true);
@@ -2196,6 +2199,7 @@ async function run() {
   check("tianji rewrites current internal upstream to jixin relay", wanjuanNormalizeTianjiSeedanceConfig({ baseUrl: "https://aiuse.phad.cn/" }).baseUrl, "https://jixing.guancn.uk");
   check("tianji preserves enterprise relay base url", wanjuanNormalizeTianjiSeedanceConfig({ baseUrl: "https://enterprise-relay.example.invalid/" }).baseUrl, "https://enterprise-relay.example.invalid");
   check("tianji saved empty base url stays empty", wanjuanNormalizeTianjiSeedanceConfig({ baseUrl: "" }).baseUrl, "");
+  check("tianji preserves a saved model", wanjuanNormalizeTianjiSeedanceConfig({ models: "existing-model" }).models, "existing-model");
   check("tianji default sync source follows jixin", wanjuanNormalizeTianjiSeedanceConfig({}).syncSource, WANJUAN_TIANJI_SYNC_SOURCE_JIXIN);
   check(
     "tianji jixin sync fills untouched config",
@@ -2206,7 +2210,7 @@ async function run() {
       syncSource: WANJUAN_TIANJI_SYNC_SOURCE_JIXIN,
       sassId: "1",
       platform: "web",
-      models: "doubao-seedance-2-0-260128\ndoubao-seedance-2-0-fast-260128",
+      models: "",
       durations: "4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15",
       resolutions: "480p\n720p\n1080p",
       ratios: "21:9\n16:9\n4:3\n1:1\n3:4\n9:16",
@@ -2234,7 +2238,7 @@ async function run() {
       syncSource: WANJUAN_TIANJI_SYNC_SOURCE_MANUAL,
       sassId: "1",
       platform: "web",
-      models: "doubao-seedance-2-0-260128\ndoubao-seedance-2-0-fast-260128",
+      models: "",
       durations: "4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15",
       resolutions: "480p\n720p\n1080p",
       ratios: "21:9\n16:9\n4:3\n1:1\n3:4\n9:16",
@@ -2255,7 +2259,7 @@ async function run() {
       syncSource: WANJUAN_TIANJI_SYNC_SOURCE_JIXIN,
       sassId: "1",
       platform: "web",
-      models: "doubao-seedance-2-0-260128\ndoubao-seedance-2-0-fast-260128",
+      models: "",
       durations: "4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15",
       resolutions: "480p\n720p\n1080p",
       ratios: "21:9\n16:9\n4:3\n1:1\n3:4\n9:16",

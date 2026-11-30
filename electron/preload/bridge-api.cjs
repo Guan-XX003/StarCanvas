@@ -190,6 +190,7 @@ exposeGlobal("wanjuanDesktop", {
   accountMe: async () => ipcRenderer.invoke("wanjuan:account-me"),
   accountPasswordReset: async (payload = {}) => ipcRenderer.invoke("wanjuan:account-password-reset", payload),
   accountRelay: async () => ipcRenderer.invoke("wanjuan:account-relay"),
+  accountRelayOptIn: async (payload = {}) => ipcRenderer.invoke("wanjuan:account-relay-opt-in", payload),
   accountWallet: async () => ipcRenderer.invoke("wanjuan:account-wallet"),
   accountWalletTransactions: async (payload = {}) => ipcRenderer.invoke("wanjuan:account-wallet-transactions", payload),
   accountRelayUsage: async (payload = {}) => ipcRenderer.invoke("wanjuan:account-relay-usage", payload),

@@ -247,6 +247,7 @@ function buildDesktopProxyFetchBridgePayload(payload = {}) {
     headers,
     bodyBase64,
     requestTimeout: Number(payload.requestTimeout || getDesktopProxyFetchTimeout(url, method)),
+    strictRelay: payload.strictRelay === true,
     enterpriseRequestKind,
     tianjiGenerationProfile: payload.tianjiGenerationProfile && typeof payload.tianjiGenerationProfile === "object"
       ? {
@@ -298,9 +299,10 @@ function installDesktopFetchProxy() {
       return "";
     })();
     const method = getFetchRequestMethod(input, init);
-    if (!shouldProxyDesktopFetchUrl(rawUrl, method)) return nativeFetch(input, init);
+    if (init?.starcanvasStrictRelay!==true&&!shouldProxyDesktopFetchUrl(rawUrl, method)) return nativeFetch(input, init);
 
     const payload = await buildDesktopProxyFetchPayload(input, init);
+    if(init?.starcanvasStrictRelay===true)payload.strictRelay=true;
     const signal = getFetchRequestSignal(input, init);
     if(init?.starcanvasStream===true)return require('./fetch-stream.cjs').invokeDesktopProxyFetchStream(ipcRenderer,payload,signal);
     const result = await invokeDesktopProxyFetchPayload(payload, signal);
@@ -352,6 +354,7 @@ function installFetchStabilityShim() {
   fetchStabilityState.installed = true;
   const nativeFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
+    if(init?.starcanvasStrictRelay===true)return nativeFetch(input,init);
     const rule = classifyStableFetch(input, init);
     if (!rule) return nativeFetch(input, init);
     const signal = getFetchRequestSignal(input, init);

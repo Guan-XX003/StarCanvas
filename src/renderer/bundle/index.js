@@ -13,7 +13,12 @@ import {
 } from "./rolldown-runtime.js";
 import { configureCloudProjectStorage } from "../lib/cloud-project-app-storage";
 import { AssistantOnboarding } from "../components/assistant-onboarding";
-import {assistantServiceEntry,assistantServiceCategory,appendAssistantServiceBinding} from '../lib/assistant-interface';
+import { exactFailedNodeTask, exactFailedTaskRecord } from "../lib/assistant-node-diagnosis";
+import { AppGuide } from "../components/app-guide";
+import { publishRelayVerification } from "../lib/relay-verification";
+import {useAssistantConfigurationOwner} from '../hooks/useAssistantConfigurationOwner';
+import {requestAssistantConfiguration} from '../lib/assistant-chat-actions';
+import {buildJixinTemplateImport} from '../lib/model-connections';
 import { canvasPerfMedia } from "../lib/canvas-perf-media.mjs";
 import { useCanvasOperationPlans,commitCanvasPlanBatch } from "../hooks/useCanvasOperationPlans";
 import { useApplicationOperations } from "../hooks/useApplicationOperations";
@@ -181,59 +186,16 @@ import {
   wanjuanNormalizeArkTrustedAssetConfig,
 } from "../lib/ark-trusted-assets";
 import {
-  WANJUAN_JIXIN_BUILTIN_TIANJI_SEEDANCE_MODELS,
   WANJUAN_JIXIN_BUILTIN_SEEDANCE_DURATIONS,
   WANJUAN_JIXIN_BUILTIN_SEEDANCE_RESOLUTIONS,
   WANJUAN_JIXIN_BUILTIN_SEEDANCE_RATIOS,
-  wanjuanMergeModelText,
-  WANJUAN_JIXIN_DEFAULT_API_CONFIG_ID,
   WANJUAN_JIXIN_DEFAULT_API_URL,
   WANJUAN_JIXIN_DEFAULT_DOC_URL,
   WANJUAN_CONFIG_BUTLER_DEFAULT_MODEL,
-  WANJUAN_JIXIN_BUILTIN_GLOBAL_CONFIG_ID,
-  WANJUAN_JIXIN_BUILTIN_BASE_CONFIG_VERSION,
-  wanjuanIsLegacyJixinDocUrl,
-  WANJUAN_JIXIN_BUILTIN_TEXT_MODELS,
-  WANJUAN_JIXIN_BUILTIN_IMAGE_MODELS,
-  WANJUAN_JIXIN_BUILTIN_VIDEO_MODELS,
-  WANJUAN_JIXIN_BUILTIN_UNIFIED_VIDEO_MODELS,
-  WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_TEXT_MODELS,
-  WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_IMAGE_MODELS,
-  WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_REFERENCE_IMAGE_MODELS,
-  WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_EDIT_MODELS,
-  WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_MODELS,
-  WANJUAN_JIXIN_BUILTIN_SEEDANCE_MODELS,
   WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_DURATIONS,
   WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_RESOLUTIONS,
   WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_RATIOS,
-  WANJUAN_JIXIN_BUILTIN_MUSIC_MODELS,
-  WANJUAN_JIXIN_BUILTIN_AUDIO_MODELS,
-  WANJUAN_JIXIN_BUILTIN_TEXT_PROTOCOLS,
-  WANJUAN_JIXIN_BUILTIN_IMAGE_PROTOCOLS,
-  WANJUAN_JIXIN_BUILTIN_VIDEO_PROTOCOL_BINDINGS,
-  WANJUAN_JIXIN_BUILTIN_AUDIO_PROTOCOL_BINDINGS,
   WANJUAN_JIXIN_BUILTIN_PROTOCOLS,
-  wanjuanBuildJixinModelBindings,
-  wanjuanMergeObjectDefaults,
-  wanjuanMergeOptionText,
-  wanjuanMergeJixinVideoProtocolDefaults,
-  wanjuanGetJixinDefaultApiConfigId,
-  wanjuanEnsureJixinApiConfigKey,
-  wanjuanBuildJixinVideoModelBindings,
-  wanjuanBuildJixinAudioModelBindings,
-  wanjuanBuildJixinVideoProtocolBindings,
-  wanjuanBuildJixinAudioProtocolBindings,
-  wanjuanApplyJixinBuiltinProtocolPatch,
-  wanjuanApplySeedanceOptionDefaults,
-  wanjuanHasUserModelConfiguration,
-  wanjuanBuildJixinBuiltinBasePatch,
-  wanjuanBuildJixinBuiltinStoredGlobalConfig,
-  wanjuanSyncJixinBuiltinStoredGlobalConfig,
-  WANJUAN_BUILTIN_AGENT_ITEMS,
-  WANJUAN_BUILTIN_AGENT_CONVERSATIONS,
-  wanjuanCloneBuiltinAgentItems,
-  wanjuanCloneBuiltinAgentConversations,
-  wanjuanHasUserAgentConfiguration,
 } from "../lib/jixin-catalog";
 import {
   WanJuanNormalizeModelId,
@@ -388,7 +350,6 @@ import { use_applyLitterboxUploadPreset } from "../hooks/use_applyLitterboxUploa
 import { use_renameProjectGroup } from "../hooks/use_renameProjectGroup";
 import { use_createProjectGroup } from "../hooks/use_createProjectGroup";
 import { use_extractMem0Results } from "../hooks/use_extractMem0Results";
-import { use_resetJixinDefaultConfiguration } from "../hooks/use_resetJixinDefaultConfiguration";
 import { use_moveProjectToGroup } from "../hooks/use_moveProjectToGroup";
 import { use_saveCurrentToStoredGlobalConfig } from "../hooks/use_saveCurrentToStoredGlobalConfig";
 import { use_getShortcutNodePosition } from "../hooks/use_getShortcutNodePosition";
@@ -467,7 +428,6 @@ import { use_probeResourceAlive } from "../hooks/use_probeResourceAlive";
 import { use_rollbackConfigButlerRepair } from "../hooks/use_rollbackConfigButlerRepair";
 import { use_handleBackupImportFile } from "../hooks/use_handleBackupImportFile";
 import { use_handleCreateProject } from "../hooks/use_handleCreateProject";
-import { use_buildJixinDefaultResetPatch } from "../hooks/use_buildJixinDefaultResetPatch";
 import { use_applyStoredGlobalConfig } from "../hooks/use_applyStoredGlobalConfig";
 import { use_scanStorageOptimization } from "../hooks/use_scanStorageOptimization";
 import { use_handleCleanInvalidResources } from "../hooks/use_handleCleanInvalidResources";
@@ -475,7 +435,6 @@ import { use_copyNodeImage } from "../hooks/use_copyNodeImage";
 import { use_addGridSplitNode } from "../hooks/use_addGridSplitNode";
 import { use_handleFileChange } from "../hooks/use_handleFileChange";
 import { use_sendToPlugin } from "../hooks/use_sendToPlugin";
-import { use_runManualConfigButlerErrorQuery } from "../hooks/use_runManualConfigButlerErrorQuery";
 import { use_forceRehomeProjectDataFileReferences } from "../hooks/use_forceRehomeProjectDataFileReferences";
 import { use_getProjectMediaPayload } from "../hooks/use_getProjectMediaPayload";
 import { use_refreshGlobalTask } from "../hooks/use_refreshGlobalTask";
@@ -511,7 +470,6 @@ import { use_resolveJixinApiConfigForTianjiSettings } from "../hooks/use_resolve
 import { use_createAgent } from "../hooks/use_createAgent";
 import { use_createImportedMediaNode } from "../hooks/use_createImportedMediaNode";
 import { use_$t } from "../hooks/use_$t";
-import { use_applyJixinDefaultResetPatch } from "../hooks/use_applyJixinDefaultResetPatch";
 import { use_repairXSeeVeoReferenceVideoBindings } from "../hooks/use_repairXSeeVeoReferenceVideoBindings";
 import { use_isExternalUploadedProjectAssetBinding } from "../hooks/use_isExternalUploadedProjectAssetBinding";
 import { use_applyConfigButlerProtocolRepair } from "../hooks/use_applyConfigButlerProtocolRepair";
@@ -669,7 +627,6 @@ import { WanJuanFileToLinkNode } from "../components/file-to-link-node";
 import { WanJuanFlowEdge } from "../components/flow-edge";
 import { WanJuanImageAnnotateModal } from "../components/image-annotate-modal";
 import { agentThemePalettes } from "../lib/agent-theme-palettes";
-import { WanJuanSettingsApiConfigSection } from "../components/settings-api-config-section";
 import { WanJuanEmptyCanvasPlaceholder } from "../components/empty-canvas-placeholder";
 import { WanJuanGlobalTasksPanel } from "../components/global-tasks-panel";
 import { WanJuanCanvasPressureMeter } from "../components/canvas-pressure-meter";
@@ -679,16 +636,13 @@ import { WanJuanRenameProjectDialog } from "../components/rename-project-dialog"
 import { WanJuanSystemNotificationDialog } from "../components/system-notification-dialog";
 import { WanJuanSystemNotificationPanel } from "../components/system-notification-panel";
 import { WanJuanProjectMenu } from "../components/project-menu";
-import { WanJuanGlobalConfigPresetsPanel } from "../components/global-config-presets-panel";
 import { WanJuanTtsMusicSettingsPanel } from "../components/tts-music-settings-panel";
 import { WanJuanAudioModelSettingsPanel } from "../components/audio-model-settings-panel";
 import { WanJuanTextModelSettingsPanel } from "../components/text-model-settings-panel";
 import { WanJuanImageModelSettingsPanel } from "../components/image-model-settings-panel";
-import { WanJuanConfigButlerBatchModal } from "../components/config-butler-batch-modal";
 import { WanJuanVideoModelSettingsPanel } from "../components/video-model-settings-panel";
 import { WanJuanTongyiWanxiangSettingsPanel } from "../components/tongyi-wanxiang-settings-panel";
 import { WanJuanSeedanceSettingsPanel } from "../components/seedance-settings-panel";
-import { WanJuanConfigButlerSettingsPanel } from "../components/config-butler-settings-panel";
 import { WanJuanConfigButlerErrorAssistant } from "../components/config-butler-error-assistant";
 import { WanJuanProjectGroupPanel } from "../components/project-group-panel";
 import { WanJuanSettingsDataTab } from "../components/settings-data-tab";
@@ -1157,8 +1111,8 @@ function WanJuanAppCanvas({
 	1:1
 	3:2
 	2:3`,
-  seedanceModel: seedanceModel = wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_SEEDANCE_MODELS),
-  tianjiSeedanceModel: tianjiSeedanceModel = wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TIANJI_SEEDANCE_MODELS),
+  seedanceModel: seedanceModel = ``,
+  tianjiSeedanceModel: tianjiSeedanceModel = ``,
   seedanceDurations: seedanceDurations = WANJUAN_JIXIN_BUILTIN_SEEDANCE_DURATIONS,
   seedanceResolutions: seedanceResolutions = WANJUAN_JIXIN_BUILTIN_SEEDANCE_RESOLUTIONS,
   seedanceRatios: seedanceRatios = WANJUAN_JIXIN_BUILTIN_SEEDANCE_RATIOS,
@@ -1166,10 +1120,10 @@ function WanJuanAppCanvas({
   seedanceWatermark: seedanceWatermark = false,
   seedanceEnableWebSearch: seedanceEnableWebSearch = false,
   seedanceVirtualPortraits: seedanceVirtualPortraits = [],
-  tongyiWanxiangTextModels: tongyiWanxiangTextModels = wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_TEXT_MODELS),
-  tongyiWanxiangReferenceImageModels: tongyiWanxiangReferenceImageModels = wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_REFERENCE_IMAGE_MODELS),
-  tongyiWanxiangImageModels: tongyiWanxiangImageModels = wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_IMAGE_MODELS),
-  tongyiWanxiangEditModels: tongyiWanxiangEditModels = wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_EDIT_MODELS),
+  tongyiWanxiangTextModels: tongyiWanxiangTextModels = ``,
+  tongyiWanxiangReferenceImageModels: tongyiWanxiangReferenceImageModels = ``,
+  tongyiWanxiangImageModels: tongyiWanxiangImageModels = ``,
+  tongyiWanxiangEditModels: tongyiWanxiangEditModels = ``,
   tongyiWanxiangDurations: tongyiWanxiangDurations = WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_DURATIONS,
   tongyiWanxiangResolutions: tongyiWanxiangResolutions = WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_RESOLUTIONS,
   tongyiWanxiangRatios: tongyiWanxiangRatios = WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_RATIOS,
@@ -1849,6 +1803,9 @@ function WanJuanAppCanvas({
 			    const controller = {
 			      projectId,
 			      plans: canvasPlans,
+			      ownsDiagnosisNode(nodeId) {
+			        return projectIdRef.current===projectId&&nodesRef.current.some(node=>node.id===nodeId);
+			      },
 			      focusPlan(nodeIds) {
 			        if (!Array.isArray(nodeIds) || !nodeIds.length) return;
 			        requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -2155,6 +2112,7 @@ function WanJuanAppCanvas({
 
 function WanJuanAppRoot() {
   const assistantCanvasControllerRef = useRef(null);
+  const [assistantLauncherHost,setAssistantLauncherHost] = useState(null);
   let [globalTasks, setGlobalTasks] = useState([]),
   [assistantTasksAvailable, setAssistantTasksAvailable] = useState(false),
   [assistantSettingsUnavailable, setAssistantSettingsUnavailable] = useState(false),
@@ -2187,13 +2145,13 @@ function WanJuanAppRoot() {
   [toastMessage, setToastMessage] = useState(``),
   [textApiUrl, setTextApiUrl] = useState(``),
   [textApiKey, setTextApiKey] = useState(``),
-  [textModels, _e] = useState(wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TEXT_MODELS)),
+  [textModels, _e] = useState(``),
   [imageApiUrl, setImageApiUrl] = useState(``),
   [imageApiKey, setImageApiKey] = useState(``),
-  [imageModels, setImageModels] = useState(wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_IMAGE_MODELS)),
+  [imageModels, setImageModels] = useState(``),
   [videoApiUrl, setVideoApiUrl] = useState(``),
   [videoApiKey, setVideoApiKey] = useState(``),
-  [videoModels, setVideoModels] = useState(wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_UNIFIED_VIDEO_MODELS)),
+  [videoModels, setVideoModels] = useState(``),
   [videoDurations, setVideoDurations] = useState(`5
 10
 11
@@ -2201,7 +2159,7 @@ function WanJuanAppRoot() {
   [audioApiUrl, setAudioApiUrl] = useState(``),
   [audioApiKey, setAudioApiKey] = useState(``),
   [audioModels, setAudioModels] = useState(``),
-  [ttsMusicModel, setTtsMusicModel] = useState(wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_MUSIC_MODELS)),
+  [ttsMusicModel, setTtsMusicModel] = useState(``),
   [modelProtocolRegistry, setModelProtocolRegistry] = useState(() => ({
     "Gemini 文本原生": {
       category: `text`,
@@ -2451,8 +2409,8 @@ Suno 音乐生成`,
 3840x2160
 2160x3840`),
   [videoModelRequestProfilesText, setVideoModelRequestProfilesText] = useState(`{}`),
-  [seedanceModel, setSeedanceModel] = useState(wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_SEEDANCE_MODELS)),
-  [tianjiSeedanceModel, setTianjiSeedanceModel] = useState(wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TIANJI_SEEDANCE_MODELS)),
+  [seedanceModel, setSeedanceModel] = useState(``),
+  [tianjiSeedanceModel, setTianjiSeedanceModel] = useState(``),
   [seedanceDurations, setSeedanceDurations] = useState(wanjuanTianjiSeedanceDefaults.durations),
   [seedanceResolutions, setSeedanceResolutions] = useState(wanjuanTianjiSeedanceDefaults.resolutions),
   [seedanceRatios, setSeedanceRatios] = useState(wanjuanTianjiSeedanceDefaults.ratios),
@@ -2470,10 +2428,10 @@ Suno 音乐生成`,
     projectName: ``,
     notes: ``,
   }),
-  [tongyiWanxiangTextModels, setTongyiWanxiangTextModels] = useState(() => wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_TEXT_MODELS)),
-  [tongyiWanxiangReferenceImageModels, setTongyiWanxiangReferenceImageModels] = useState(() => wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_REFERENCE_IMAGE_MODELS)),
-  [tongyiWanxiangImageModels, setTongyiWanxiangImageModels] = useState(() => wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_IMAGE_MODELS)),
-  [tongyiWanxiangEditModels, setTongyiWanxiangEditModels] = useState(() => wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_EDIT_MODELS)),
+  [tongyiWanxiangTextModels, setTongyiWanxiangTextModels] = useState(``),
+  [tongyiWanxiangReferenceImageModels, setTongyiWanxiangReferenceImageModels] = useState(``),
+  [tongyiWanxiangImageModels, setTongyiWanxiangImageModels] = useState(``),
+  [tongyiWanxiangEditModels, setTongyiWanxiangEditModels] = useState(``),
   [tongyiWanxiangDurations, setTongyiWanxiangDurations] = useState(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_DURATIONS),
   [tongyiWanxiangResolutions, setTongyiWanxiangResolutions] = useState(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_RESOLUTIONS),
   [tongyiWanxiangRatios, setTongyiWanxiangRatios] = useState(WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_RATIOS),
@@ -2518,35 +2476,23 @@ Suno 音乐生成`,
   [layeredRunMaxConcurrency, setLayeredRunMaxConcurrency] =
   useState(2),
   [edges, setEdges] = useState([]),
-  [apiConfigs, setApiConfigs] = useState([{
-	    id: `jixin-default`,
-	    name: `极鑫`,
-	    url: WANJUAN_JIXIN_DEFAULT_API_URL,
-	    key: ``,
-	    protocolFormat: `auto`,
-	  }]),
-  [textApiConfigId, setTextApiConfigId] = useState(WANJUAN_JIXIN_DEFAULT_API_CONFIG_ID),
-  [imageApiConfigId, setImageApiConfigId] = useState(WANJUAN_JIXIN_DEFAULT_API_CONFIG_ID),
-  [videoApiConfigId, setVideoApiConfigId] = useState(WANJUAN_JIXIN_DEFAULT_API_CONFIG_ID),
-  [audioApiConfigId, setAudioApiConfigId] = useState(WANJUAN_JIXIN_DEFAULT_API_CONFIG_ID),
-  [textModelApiBindings, setTextModelApiBindings] = useState(() => wanjuanBuildJixinModelBindings(WANJUAN_JIXIN_BUILTIN_TEXT_MODELS)),
-  [textModelProtocolBindings, setTextModelProtocolBindings] = useState(() => ({
-    ...WANJUAN_JIXIN_BUILTIN_TEXT_PROTOCOLS
-  }), ),
-  [imageModelApiBindings, setImageModelApiBindings] = useState(() => wanjuanBuildJixinModelBindings(WANJUAN_JIXIN_BUILTIN_IMAGE_MODELS)),
-  [imageModelProtocolBindings, setImageModelProtocolBindings] = useState(() => ({
-    ...WANJUAN_JIXIN_BUILTIN_IMAGE_PROTOCOLS
-  })),
-  [videoModelProtocolBindings, setVideoModelProtocolBindings] = useState(() =>
-	    wanjuanBuildJixinVideoProtocolBindings(), ),
-  [audioModelProtocolBindings, setAudioModelProtocolBindings] = useState(() =>
-	    wanjuanBuildJixinAudioProtocolBindings(), ),
-  [audioModelApiBindings, setAudioModelApiBindings] = useState(() => wanjuanBuildJixinAudioModelBindings()),
-  [videoModelApiBindings, setVideoModelApiBindings] = useState(() => wanjuanBuildJixinVideoModelBindings()),
+  [apiConfigs, setApiConfigs] = useState([]),
+  [textApiConfigId, setTextApiConfigId] = useState(``),
+  [imageApiConfigId, setImageApiConfigId] = useState(``),
+  [videoApiConfigId, setVideoApiConfigId] = useState(``),
+  [audioApiConfigId, setAudioApiConfigId] = useState(``),
+  [textModelApiBindings, setTextModelApiBindings] = useState({}),
+  [textModelProtocolBindings, setTextModelProtocolBindings] = useState({}),
+  [imageModelApiBindings, setImageModelApiBindings] = useState({}),
+  [imageModelProtocolBindings, setImageModelProtocolBindings] = useState({}),
+  [videoModelProtocolBindings, setVideoModelProtocolBindings] = useState({}),
+  [audioModelProtocolBindings, setAudioModelProtocolBindings] = useState({}),
+  [audioModelApiBindings, setAudioModelApiBindings] = useState({}),
+  [videoModelApiBindings, setVideoModelApiBindings] = useState({}),
   [isReady, setIsReady] = useState(false);
   useSafeEffect19({ apiConfigs, audioApiConfigId, imageApiConfigId, setAudioApiKey, setAudioApiUrl, setImageApiKey, setImageApiUrl, setTextApiKey, setTextApiUrl, setVideoApiKey, setVideoApiUrl, textApiConfigId, videoApiConfigId });
   const applyPerformanceProfile = useApplyPerformanceProfile({ layeredRunConcurrencyOptions, layeredRunMaxConcurrency, setLayeredRunConcurrencyOptions, setLayeredRunMaxConcurrency, setPerformanceProfile }).applyPerformanceProfile;
-  useSafeEffect20({ audioModels, setAudioModels, setTtsMusicModel, ttsMusicModel });
+  useSafeEffect20({ audioModels, setAudioModels, setTtsMusicModel, ttsMusicModel, audioModelProtocolBindings, modelProtocolRegistry, modelConfigurationReady });
   useSafeEffect21({ apiConfigs, configButlerTargetApiConfigId, setConfigButlerTargetApiConfigId, setConfigButlerTargetApiKey, setConfigButlerTargetApiUrl });
   useSafeEffect22({ activeProtocolName, modelProtocolRegistry, setActiveProtocolConfigText, setActiveProtocolName, setProtocolNamesText });
 	  useSafeEffect23({ apiConfigs, imageModelApiBindings, imageModelProtocolBindings, setImageModelProtocolBindings });
@@ -2761,11 +2707,11 @@ Suno 音乐生成`,
   [backupDialogState, setBackupDialogState] = useState(null),
   [backupDialogTab, setBackupDialogTab] = useState(`projects`),
   backupExportBusyRef = useRef(false),
-  [agentItems, setAgentItems] = useState(() => wanjuanCloneBuiltinAgentItems()),
+  [agentItems, setAgentItems] = useState([]),
   [assistantLegacyMode, setAssistantLegacyMode] = useState(false),
   [assistantSettingsReturn,setAssistantSettingsReturn] = useState(false),
-  [selectedAgentId, setSelectedAgentId] = useState(WANJUAN_BUILTIN_AGENT_ITEMS[0]?.id || ``),
-  [agentConversations, setAgentConversations] = useState(() => wanjuanCloneBuiltinAgentConversations()),
+  [selectedAgentId, setSelectedAgentId] = useState(``),
+  [agentConversations, setAgentConversations] = useState({}),
   [agentComposer, setAgentComposer] = useState(``),
   [agentAttachments, setAgentAttachments] = useState([]),
   [agentSearch, setAgentSearch] = useState(``),
@@ -2903,10 +2849,9 @@ Suno 音乐生成`,
   apiModelCloudSettingsSaveTimerRef = useRef(null),
   saveNonModelSettings = use_saveNonModelSettings({ agentConversations, agentItems, appLanguage, autoDownloadGeneratedResults, backupExportSelection, downloadDirectory, layeredRunConcurrencyOptions, layeredRunMaxConcurrency, maxPollingDuration, nonModelSettingsSaveTimerRef, performanceProfile, pollingInterval, presetPrompts, selectedAgentId, settingsHydratedRef, storageOptimizationEnabled, storageOptimizationPaused, themeMode }).saveNonModelSettings,
   applyLitterboxUploadPreset = use_applyLitterboxUploadPreset({ setCustomPublicUploadConfig, setCustomUploadConfigExpanded, setSeedanceUploadMode, showToast2, customPublicUploadConfig, seedanceUploadMode }).applyLitterboxUploadPreset,
-  buildJixinDefaultResetPatch = use_buildJixinDefaultResetPatch({ WANJUAN_JIXIN_DOC_URL, activeStoredGlobalConfigId, apiConfigs, audioApiKey, configButlerApiKey, configButlerApiUrl, configButlerDocUrl, configButlerMode, configButlerModel, configButlerProtocol, configButlerRepairHistory, configButlerTargetApiConfigId, configButlerTargetCategory, imageApiKey, storedGlobalConfigs, textApiKey, tianjiSeedanceSettingsMode, videoApiKey }).buildJixinDefaultResetPatch,
-  applyJixinDefaultResetPatch = use_applyJixinDefaultResetPatch({ WANJUAN_JIXIN_DOC_URL, _e, setActiveProtocolConfigText, setActiveProtocolName, setActiveStoredGlobalConfigId, setApiConfigs, setArkTrustedAssetConfig, setAudioApiConfigId, setAudioApiKey, setAudioApiUrl, setAudioModelApiBindings, setAudioModelProtocolBindings, setAudioModels, setConfigButlerApiKey, setConfigButlerApiUrl, setConfigButlerBatchItems, setConfigButlerDocUrl, setConfigButlerMode, setConfigButlerModel, setConfigButlerProtocol, setConfigButlerRepairHistory, setConfigButlerResultText, setConfigButlerTargetApiConfigId, setConfigButlerTargetCategory, setImageApiConfigId, setImageApiKey, setImageApiUrl, setImageCompatResolutions, setImageModelApiBindings, setImageModelProtocolBindings, setImageModels, setJixinModelScanNotice, setModelProtocolRegistry, setProtocolNamesText, setSeedanceDurations, setSeedanceEnableWebSearch, setSeedanceGenerateAudio, setSeedanceModel, setSeedanceRatios, setSeedanceResolutions, setSeedanceWatermark, setStoredGlobalConfigs, setTextApiConfigId, setTextApiKey, setTextApiUrl, setTextModelApiBindings, setTextModelProtocolBindings, setTianjiSeedanceModel, setTianjiSeedanceSettingsMode, setTongyiWanxiangDurations, setTongyiWanxiangEditModels, setTongyiWanxiangImageModels, setTongyiWanxiangRatios, setTongyiWanxiangReferenceImageModels, setTongyiWanxiangResolutions, setTongyiWanxiangTextModels, setTtsMusicModel, setVideoApiConfigId, setVideoApiKey, setVideoApiUrl, setVideoAspectRatios, setVideoDurations, setVideoModelApiBindings, setVideoModelProtocolBindings, setVideoModelRequestProfilesText, setVideoModels, setVideoResolutions, activeStoredGlobalConfigId, apiConfigs, audioApiConfigId, audioApiUrl, audioModelApiBindings, audioModelProtocolBindings, imageApiConfigId, imageApiUrl, imageCompatResolutions, imageModelApiBindings, imageModelProtocolBindings, modelProtocolRegistry, seedanceDurations, seedanceModel, seedanceRatios, seedanceResolutions, storedGlobalConfigs, textApiConfigId, textApiUrl, textModelApiBindings, textModelProtocolBindings, tianjiSeedanceModel, tongyiWanxiangDurations, tongyiWanxiangEditModels, tongyiWanxiangImageModels, tongyiWanxiangRatios, tongyiWanxiangReferenceImageModels, tongyiWanxiangResolutions, tongyiWanxiangTextModels, ttsMusicModel, videoApiConfigId, videoApiUrl, videoAspectRatios, videoDurations, videoModelApiBindings, videoModelProtocolBindings, videoResolutions }).applyJixinDefaultResetPatch,
-  resetJixinDefaultConfiguration = use_resetJixinDefaultConfiguration({ apiModelCloudSettingsSaveTimerRef, applyJixinDefaultResetPatch, buildJixinDefaultResetPatch, showToast2 }).resetJixinDefaultConfiguration,
-  saveApiModelCloudSettings = use_saveApiModelCloudSettings({ activeStoredGlobalConfigId, arkTrustedAssetConfig, apiConfigs, apiModelCloudSettingsSaveTimerRef, audioApiConfigId, audioApiKey, audioApiUrl, audioModelApiBindings, audioModelProtocolBindings, audioModels, configButlerApiKey, configButlerApiUrl, configButlerDocUrl, configButlerMode, configButlerModel, configButlerProtocol, configButlerTargetApiConfigId, configButlerTargetCategory, customPublicUploadConfig, imageApiConfigId, imageApiKey, imageApiUrl, imageCompatResolutions, imageModelApiBindings, imageModelProtocolBindings, imageModels, modelProtocolRegistry, qiniuConfig, seedanceDurations, seedanceEnableWebSearch, seedanceGenerateAudio, seedanceModel, seedanceRatios, seedanceResolutions, seedanceUploadMode, seedanceVirtualPortraits, seedanceWatermark, settingsHydratedRef, storedGlobalConfigs, syncTianjiConfigFromJixinApi, textApiConfigId, textApiKey, textApiUrl, textModelApiBindings, textModelProtocolBindings, textModels, tianjiSeedanceModel, tianjiSeedanceSettingsMode, tongyiWanxiangDurations, tongyiWanxiangEditModels, tongyiWanxiangImageModels, tongyiWanxiangRatios, tongyiWanxiangReferenceImageModels, tongyiWanxiangResolutions, tongyiWanxiangTextModels, tosConfig, ttsMusicModel, videoApiConfigId, videoApiKey, videoApiUrl, videoAspectRatios, videoDurations, videoModelApiBindings, videoModelProtocolBindings, videoModelRequestProfilesText, videoModels, videoResolutions }).saveApiModelCloudSettings,
+  apiModelSettingsWriter = use_saveApiModelCloudSettings({ activeStoredGlobalConfigId, arkTrustedAssetConfig, apiConfigs, apiModelCloudSettingsSaveTimerRef, audioApiConfigId, audioApiKey, audioApiUrl, audioModelApiBindings, audioModelProtocolBindings, audioModels, configButlerApiKey, configButlerApiUrl, configButlerDocUrl, configButlerMode, configButlerModel, configButlerProtocol, configButlerTargetApiConfigId, configButlerTargetCategory, customPublicUploadConfig, imageApiConfigId, imageApiKey, imageApiUrl, imageCompatResolutions, imageModelApiBindings, imageModelProtocolBindings, imageModels, modelProtocolRegistry, qiniuConfig, seedanceDurations, seedanceEnableWebSearch, seedanceGenerateAudio, seedanceModel, seedanceRatios, seedanceResolutions, seedanceUploadMode, seedanceVirtualPortraits, seedanceWatermark, settingsHydratedRef, storedGlobalConfigs, syncTianjiConfigFromJixinApi, textApiConfigId, textApiKey, textApiUrl, textModelApiBindings, textModelProtocolBindings, textModels, tianjiSeedanceModel, tianjiSeedanceSettingsMode, tongyiWanxiangDurations, tongyiWanxiangEditModels, tongyiWanxiangImageModels, tongyiWanxiangReferenceImageModels, tongyiWanxiangResolutions, tongyiWanxiangTextModels, tosConfig, ttsMusicModel, videoApiConfigId, videoApiKey, videoApiUrl, videoAspectRatios, videoDurations, videoModelApiBindings, videoModelProtocolBindings, videoModelRequestProfilesText, videoModels, videoResolutions }),
+  saveApiModelCloudSettings = apiModelSettingsWriter.saveApiModelCloudSettings,
+  assistantConfigurationOwner = useAssistantConfigurationOwner(apiModelSettingsWriter, {apiConfigs:setApiConfigs,textApiKey:setTextApiKey,imageApiKey:setImageApiKey,videoApiKey:setVideoApiKey,audioApiKey:setAudioApiKey,modelProtocolRegistry:setModelProtocolRegistry,textModel:_e,drawingModel:setImageModels,videoModel:setVideoModels,audioModel:setAudioModels,ttsMusicModel:setTtsMusicModel,textModelApiBindings:setTextModelApiBindings,textModelProtocolBindings:setTextModelProtocolBindings,imageModelApiBindings:setImageModelApiBindings,imageModelProtocolBindings:setImageModelProtocolBindings,videoModelApiBindings:setVideoModelApiBindings,videoModelProtocolBindings:setVideoModelProtocolBindings,audioModelApiBindings:setAudioModelApiBindings,audioModelProtocolBindings:setAudioModelProtocolBindings,storedGlobalConfigs:setStoredGlobalConfigs}, modelConfigurationReady && !assistantSettingsUnavailable),
   persistTransitResource = use_persistTransitResource({}).persistTransitResource;
   useTransitAudioEffect({ activeProjectId, activeView, isPluginEnv, localforageModule, persistTransitResource, setTransitResources, transitResources });
   let persistSeedanceVirtualPortraits = use_persistSeedanceVirtualPortraits({ setSeedanceVirtualPortraits, seedanceVirtualPortraits }).persistSeedanceVirtualPortraits,
@@ -3158,6 +3103,38 @@ Suno 音乐生成`,
                 return true;
               }
   function canNavigateAssistantLocal(destination) { return assistantNavigationAvailable(destination,isReady,settingsHydratedRef.current) && assistantNavigationAllowed(destination,getAssistantNavigationAccountState().enterprise); }
+  const connectionSettings = useMemo(() => ({
+    textModel: textModels, drawingModel: imageModels, videoModel: videoModels, audioModel: audioModels,
+    apiConfigs, ttsMusicModel, seedanceModel, tianjiSeedanceModel, textModelApiBindings, imageModelApiBindings, videoModelApiBindings, audioModelApiBindings, textModelProtocolBindings, imageModelProtocolBindings, videoModelProtocolBindings, audioModelProtocolBindings, textApiConfigId, imageApiConfigId, videoApiConfigId, audioApiConfigId,
+  }), [apiConfigs,textModels,imageModels,videoModels,audioModels,ttsMusicModel,seedanceModel,tianjiSeedanceModel,textModelApiBindings,imageModelApiBindings,videoModelApiBindings,audioModelApiBindings,textModelProtocolBindings,imageModelProtocolBindings,videoModelProtocolBindings,audioModelProtocolBindings,textApiConfigId,imageApiConfigId,videoApiConfigId,audioApiConfigId]);
+  const connectionsEditable = () => {
+    const enterprise = getAssistantNavigationAccountState().enterprise;
+    return settingsHydratedRef.current && modelConfigurationReady && !assistantSettingsUnavailable &&
+      !(enterprise?.connected === true && enterprise.mode !== `host`);
+  };
+  const importModelTemplate = async (ids, channelId) => {
+    if (!connectionsEditable()) throw new Error(`MODEL_SETTINGS_UNAVAILABLE`);
+    const expected = apiModelSettingsWriter.configurationSnapshot();
+    const result = buildJixinTemplateImport(expected, ids, channelId, crypto.randomUUID());
+    if (!result.added) return result;
+    const setters = { apiConfigs: setApiConfigs, modelProtocolRegistry: setModelProtocolRegistry,
+      textModel: _e, drawingModel: setImageModels, videoModel: setVideoModels, audioModel: setAudioModels, ttsMusicModel: setTtsMusicModel,
+      textModelApiBindings: setTextModelApiBindings, imageModelApiBindings: setImageModelApiBindings, videoModelApiBindings: setVideoModelApiBindings, audioModelApiBindings: setAudioModelApiBindings,
+      textModelProtocolBindings: setTextModelProtocolBindings, imageModelProtocolBindings: setImageModelProtocolBindings, videoModelProtocolBindings: setVideoModelProtocolBindings, audioModelProtocolBindings: setAudioModelProtocolBindings,
+      storedGlobalConfigs: setStoredGlobalConfigs };
+    await apiModelSettingsWriter.commitConfigurationPatch(expected, result.patch, connectionsEditable, values => {
+      for (const [key, value] of Object.entries(values)) setters[key]?.(value);
+    });
+    return result;
+  };
+  const configureWithAssistant = () => {
+    if (!connectionsEditable()) return;
+    setAssistantSettingsReturn(false);
+    setAssistantLegacyMode(false);
+    setActiveView(`agents`);
+    requestAssistantConfiguration();
+  };
+  useEffect(()=>{publishRelayVerification(assistantTasksAvailable?globalTasks:[]);},[assistantTasksAvailable,globalTasks]);
   useApplicationOperations({projectId:activeProjectId,projects,canvasRef:assistantCanvasControllerRef,taskRecords:assistantTasksAvailable?globalTasks:null,localActions:{
     readState:()=>({ready:isReady,settingsReady:settingsHydratedRef.current,theme:normalizeThemeMode(themeMode),language:appLanguage,autoDownload:autoDownloadGeneratedResults,activeView,activeSettingsTab}),
     applyPreference:applyAssistantPreference,navigate:navigateAssistantLocal,canNavigate:canNavigateAssistantLocal,
@@ -3730,7 +3707,6 @@ Suno 音乐生成`,
 		            },
   runConfigButlerErrorDiagnosis = use_runConfigButlerErrorDiagnosis({ activeStoredGlobalConfigId, apiConfigs, audioModelProtocolBindings, callConfigButlerModel, configButlerDocUrl, configButlerErrorAssistantInFlightRef, imageModelProtocolBindings, modelProtocolRegistry, setConfigButlerErrorAssistant, storedGlobalConfigs, textModelProtocolBindings, videoModelProtocolBindings }).runConfigButlerErrorDiagnosis,
   maybeTriggerConfigButlerErrorDiagnosis = use_maybeTriggerConfigButlerErrorDiagnosis({ configButlerErrorAssistant, configButlerErrorAssistantInFlightRef, runConfigButlerErrorDiagnosis }).maybeTriggerConfigButlerErrorDiagnosis,
-  runManualConfigButlerErrorQuery = use_runManualConfigButlerErrorQuery({ configButlerErrorAssistant, configButlerErrorAssistantMinimized, globalTasks: assistantTasksAvailable ? globalTasks : null, maybeTriggerConfigButlerErrorDiagnosis, setConfigButlerErrorAssistant, setConfigButlerErrorAssistantMinimized, showToast2 }).runManualConfigButlerErrorQuery,
   getConfigButlerRepairContext = use_getConfigButlerRepairContext({ audioModelProtocolBindings, configButlerErrorAssistant, imageModelProtocolBindings, modelProtocolRegistry, textModelProtocolBindings, videoModelProtocolBindings }).getConfigButlerRepairContext,
   openConfigButlerManualProblemFields = use_openConfigButlerManualProblemFields({ configButlerErrorAssistant, getConfigButlerRepairContext, setConfigButlerManualProblemPart, setConfigButlerManualProtocolName, setConfigButlerManualProtocolOpen, setConfigButlerManualProtocolText, showToast2 }).openConfigButlerManualProblemFields,
   applyConfigButlerProtocolRepair = use_applyConfigButlerProtocolRepair({ activeStoredGlobalConfigId, audioModelProtocolBindings, configButlerErrorAssistant, configButlerRepairHistory, imageModelProtocolBindings, modelProtocolRegistry, setActiveStoredGlobalConfigId, setAudioModelProtocolBindings, setConfigButlerErrorAssistant, setConfigButlerRepairHistory, setImageModelProtocolBindings, setModelProtocolRegistry, setStoredGlobalConfigs, setTextModelProtocolBindings, setVideoModelProtocolBindings, showToast2, storedGlobalConfigs, textModelProtocolBindings, videoModelProtocolBindings }).applyConfigButlerProtocolRepair,
@@ -4451,7 +4427,7 @@ Suno 音乐生成`,
                 }),
                 jsx(`span`, {
                   className: `absolute bottom-1 right-2 text-[8px] text-gray-600 font-normal`,
-                  children: `v${globalThis.chrome?.runtime?.getManifest?.()?.version || `1.5.0`}`,
+                  children: `v${globalThis.chrome?.runtime?.getManifest?.()?.version || `1.5.1`}`,
                 }),
               ],
             }),
@@ -4465,7 +4441,11 @@ Suno 音乐生成`,
           style: { overflow: `clip` },
           children: [
             jsx(ApplicationOperationApprovals,{projectId:activeProjectId,projects,language:appLanguage,onView:()=>setActiveView(`canvas`),onApplied:(projectId,nodeIds)=>{const c=assistantCanvasControllerRef.current;if(c?.projectId===projectId)c.focusPlan(nodeIds);}}),
+            jsx(AppGuide,{language:appLanguage}),
             jsx(AssistantOnboarding, {
+              launcherHost: assistantLauncherHost,
+              taskDrawerOpen: activeView===`canvas`&&isOpen,
+              onCloseTaskDrawer:()=>setIsOpen(false),
               workbench: activeView === `agents` && !assistantLegacyMode && typeof window.wanjuanDesktop?.assistantWorkspaceList === `function`,
               onOpenRoles: () => setAssistantLegacyMode(true),
               agentWorkspace: {agents:agentItems,conversations:agentConversations,theme:agentTheme,isLightTheme:isLightAgentTheme,environment:{agentModelOptions,apiConfigs,modelProtocolRegistry,searchAgentLongTermMemory,storeAgentLongTermMemory,textApiConfigId,textApiKey,textApiUrl,textModelApiBindings,textModelProtocolBindings,customPublicUploadConfig,qiniuConfig,seedanceUploadMode,tosConfig}},
@@ -4495,42 +4475,19 @@ Suno 音乐生成`,
               onOpenWorkspace: () => window.dispatchEvent(new CustomEvent(`wanjuan:workspace-open`)),
               onOpenAccount: () => { setActiveSettingsTab(`account`); setActiveView(`settings`); },
               onOpenAppearance: () => { setActiveSettingsTab(`basic`); setActiveView(`settings`); },
-              onPrepareService: async (input,useAssistant) => {
-                if (!modelConfigurationReady || assistantSettingsUnavailable) throw Error(`ASSISTANT_SERVICE_UNAVAILABLE`);
-                const entry=assistantServiceEntry(input,`assistant-service-${crypto.randomUUID()}`);
-                // The existing settings owner persists this append. Do not
-                // overwrite manual channels or send credentials to the LLM.
-                setApiConfigs(current=>[...current,entry]);
-                const model=input.model.trim();
-                // Retain any existing same-name model binding and all explicit
-                // protocols. A new binding is not a connectivity guarantee.
-                if(input.category===`image`){setImageModels(current=>ensureModelInList(current,model));setImageModelApiBindings(current=>appendAssistantServiceBinding(current,model,entry.id));}
-                if(input.category===`video`){setVideoModels(current=>ensureModelInList(current,model));setVideoModelApiBindings(current=>appendAssistantServiceBinding(current,model,entry.id));}
-                if(input.category===`text`){_e(current=>ensureModelInList(current,model));setTextModelApiBindings(current=>appendAssistantServiceBinding(current,model,entry.id));}
-                if(input.category===`music`){setTtsMusicModel(current=>ensureModelInList(current,model));setAudioModelApiBindings(current=>appendAssistantServiceBinding(current,model,entry.id));}
-                if(input.category===`jimeng`)setSeedanceModel(current=>ensureModelInList(current,model));
-                setConfigButlerTargetApiConfigId(entry.id);
-                setConfigButlerTargetModel(input.model.trim());
-                setConfigButlerTargetCategory(assistantServiceCategory(input.category));
-                setConfigButlerMode(`single`);setConfigButlerDocUrl(input.docs.trim());
-                setConfigButlerUseAssistant(!!useAssistant);
-                setAssistantSettingsReturn(true);
-                setActiveView(`settings`);
-                if(input.docs.trim()){setActiveSettingsTab(`api`);setConfigButlerExpanded(true);}
-                else {
-                  setActiveSettingsTab(`models`);
-                  if(input.category===`image`)setImageModelSettingsExpanded(true);
-                  if(input.category===`video`)setVideoModelSettingsExpanded(true);
-                  if(input.category===`text`)setTextModelSettingsExpanded(true);
-                  if(input.category===`music`)setTtsMusicSettingsExpanded(true);
-                  if(input.category===`jimeng`)setSeedanceSettingsExpanded(true);
-                }
+              configurationOwner: assistantConfigurationOwner,
+              readFailedNodeTask: (request, expectedProjectId) => {
+                if(!assistantTasksAvailable)return null;
+                if(request.source===`task`)return exactFailedTaskRecord(globalTasks,request);
+                const canvas=assistantCanvasControllerRef.current;
+                if(activeView!==`canvas`||expectedProjectId!==activeProjectId||canvas?.projectId!==expectedProjectId||!canvas.ownsDiagnosisNode(request.nodeId))return null;
+                return exactFailedNodeTask(globalTasks,request,expectedProjectId);
               },
             }),
             jsx(WanJuanSettingsSectionC, { Copy, Download, FolderOpen, Maximize2, Star, Trash, activeView, chrome, copyResource, currentPage, filteredTransitResources, handleCleanInvalidResources, handleClearUnfavorited, handleRemoveTransitResource, isPluginEnv, resourceCleanupBusy, resourceFavoriteOnly, resourceSourceFilter, resourceTypeFilter, setCurrentPage, setResourceFavoriteOnly, setResourceSourceFilter, setResourceTypeFilter, setTransitGridCols, setWjResourceFullscreen, showToast2, toggleFavorite, transitGridCols, transitResourcePageSize, transitResourceTotalPages, transitResources, wanjuanUseBrokenResourceImage }),
-            jsx(WanJuanSettingsSectionD, { modelConfigurationReady, modelConfigurationUnavailable:assistantSettingsUnavailable, assistantCanvasControllerRef, $e, Trash2, VtRenameProject, WanJuanCanvasShell, activeProjectId, activeView, addCustomNodeTemplate, addTransitResource, apiConfigs, arkTrustedAssetConfig, setArkTrustedAssetConfig, audioApiKey, audioApiUrl, audioModelApiBindings, audioModelProtocolBindings, audioModels, configButlerErrorAssistant, configButlerErrorAssistantMinimized, customPublicUploadConfig, deleteCustomNodeTemplate, edges, getUnreadSystemNotifications, globalTasks, handleDeleteProject, imageApiKey, imageApiUrl, imageCompatResolutions, imageModelApiBindings, imageModelProtocolBindings, imageModels, isOpen, layeredRunConcurrencyOptions, layeredRunMaxConcurrency, maxPollingDuration, modelProtocolRegistry, newProjectIds, openSystemNotificationPanel, pollingInterval, presetPrompts, projectGroupIds, projectGroupPanelOpen, projectGroupedSectionsAll, projectMenuOpen, projectStorageLabel, projectUngroupedAll, projects, qiniuConfig, renameProjectId, runManualConfigButlerErrorQuery, runStorageMigrationForProject, seedanceDurations, seedanceEnableWebSearch, seedanceGenerateAudio, seedanceModel, seedanceRatios, seedanceResolutions, seedanceUploadMode, seedanceVirtualPortraits, seedanceWatermark, sendToPlugin, setActiveProjectId, setIsOpen, setNewProjectGroupId, setNewProjectIds, setProjectGroupPanelOpen, setProjectMenuOpen, settingsNotificationChecking, showToast2, textApiKey, textApiUrl, textModelApiBindings, textModelProtocolBindings, textModels, tianjiSeedanceModel, tongyiWanxiangDurations, tongyiWanxiangEditModels, tongyiWanxiangImageModels, tongyiWanxiangRatios, tongyiWanxiangReferenceImageModels, tongyiWanxiangResolutions, tongyiWanxiangTextModels, tosConfig, transitResources, ttsMusicModel, updateGlobalTasks, videoApiKey, videoApiUrl, videoAspectRatios, videoDurations, videoModelApiBindings, videoModelProtocolBindings, videoModelRequestProfilesText, videoModels, videoResolutions, applyConfigButlerErrorAssistantFix, ConfirmRenameProject, applyConfigButlerManualProtocolFix, canManualRecoverImageTask, canManuallyRefreshGlobalTask, configButlerManualProblemPart, configButlerManualProtocolName, configButlerManualProtocolOpen, configButlerManualProtocolText, configButlerRepairHistory, configButlerRepairHistoryOpen, configErrorAssistantTheme, confirmProjectGroupRename, createProjectGroup, deleteProjectGroup, editingProjectGroupId, editingProjectGroupName, groupedProjectSections, handleCreateProject, handleManualRecoverImageTask, moveProjectToGroup, newProjectGroupId, newProjectName, openConfigButlerManualProblemFields, persistProjectGroups, projectGroupDraft, projectGroupList, projectGroupSearch, refreshGlobalTask, renameProjectGroup, renameProjectName, rollbackConfigButlerRepair, setConfigButlerErrorAssistant, setConfigButlerErrorAssistantMinimized, setConfigButlerManualProblemPart, setConfigButlerManualProtocolName, setConfigButlerManualProtocolOpen, setConfigButlerManualProtocolText, setConfigButlerRepairHistoryOpen, setEditingProjectGroupId, setEditingProjectGroupName, setNewProjectName, setProjectGroupDraft, setProjectGroupSearch, setRenameProjectId, setRenameProjectName, ungroupedProjectList }),
+            jsx(WanJuanSettingsSectionD, { modelConfigurationReady, modelConfigurationUnavailable:assistantSettingsUnavailable, assistantCanvasControllerRef, $e, Trash2, VtRenameProject, WanJuanCanvasShell, activeProjectId, activeView, addCustomNodeTemplate, addTransitResource, apiConfigs, arkTrustedAssetConfig, setArkTrustedAssetConfig, audioApiKey, audioApiUrl, audioModelApiBindings, audioModelProtocolBindings, audioModels, customPublicUploadConfig, deleteCustomNodeTemplate, edges, getUnreadSystemNotifications, globalTasks, handleDeleteProject, imageApiKey, imageApiUrl, imageCompatResolutions, imageModelApiBindings, imageModelProtocolBindings, imageModels, isOpen, layeredRunConcurrencyOptions, layeredRunMaxConcurrency, maxPollingDuration, modelProtocolRegistry, newProjectIds, openSystemNotificationPanel, pollingInterval, presetPrompts, projectGroupIds, projectGroupPanelOpen, projectGroupedSectionsAll, projectMenuOpen, projectStorageLabel, projectUngroupedAll, projects, qiniuConfig, renameProjectId, setAssistantLauncherHost, runStorageMigrationForProject, seedanceDurations, seedanceEnableWebSearch, seedanceGenerateAudio, seedanceModel, seedanceRatios, seedanceResolutions, seedanceUploadMode, seedanceVirtualPortraits, seedanceWatermark, sendToPlugin, setActiveProjectId, setIsOpen, setNewProjectGroupId, setNewProjectIds, setProjectGroupPanelOpen, setProjectMenuOpen, settingsNotificationChecking, showToast2, textApiKey, textApiUrl, textModelApiBindings, textModelProtocolBindings, textModels, tianjiSeedanceModel, tongyiWanxiangDurations, tongyiWanxiangEditModels, tongyiWanxiangImageModels, tongyiWanxiangRatios, tongyiWanxiangReferenceImageModels, tongyiWanxiangResolutions, tongyiWanxiangTextModels, tosConfig, transitResources, ttsMusicModel, updateGlobalTasks, videoApiKey, videoApiUrl, videoAspectRatios, videoDurations, videoModelApiBindings, videoModelProtocolBindings, videoModelRequestProfilesText, videoModels, videoResolutions, ConfirmRenameProject, canManualRecoverImageTask, canManuallyRefreshGlobalTask, confirmProjectGroupRename, createProjectGroup, deleteProjectGroup, editingProjectGroupId, editingProjectGroupName, groupedProjectSections, handleCreateProject, handleManualRecoverImageTask, moveProjectToGroup, newProjectGroupId, newProjectName, persistProjectGroups, projectGroupDraft, projectGroupList, projectGroupSearch, refreshGlobalTask, renameProjectGroup, renameProjectName, setEditingProjectGroupId, setEditingProjectGroupName, setNewProjectName, setProjectGroupDraft, setProjectGroupSearch, setRenameProjectId, setRenameProjectName, ungroupedProjectList }),
             jsx(WanJuanSettingsSectionA, { Trash2, activeView:activeView === `agents` && !assistantLegacyMode && typeof window.wanjuanDesktop?.assistantWorkspaceList === `function` ? `assistant-workbench` : activeView, onOpenAssistantWorkbench:() => setAssistantLegacyMode(false), addAgentReferenceFile, agentAttachmentInputRef, agentAttachments, agentComposer, agentConfigOpen, agentConversations, agentMessagesScrollRef, agentSearch, agentTheme, clearSelectedAgentConversation, createAgent, deleteSelectedAgent, duplicateSelectedAgent, filteredAgentItems, handleAgentReferenceSelection, isLightAgentTheme, renderAgentAttachmentPill, selectedAgent, selectedAgentId, selectedAgentMessages, sendAgentMessage, setAgentAttachments, setAgentComposer, setAgentConfigOpen, setAgentSearch, setSelectedAgentId, showToast2, agentModelOptions, apiConfigs, importAgentKnowledgeFile, removeAgentKnowledgeFile, textApiConfigId, textModelApiBindings, updateSelectedAgent, appLanguage }),
-            jsx(WanJuanSettingsSectionB, { onReturnToAssistant:assistantSettingsReturn?()=>{setAssistantSettingsReturn(false);setAssistantLegacyMode(false);setActiveView(`agents`);}:undefined, modelProtocolRegistry, activeSettingsTab, arkTrustedAssetConfig, activeStoredGlobalConfigId, activeView, allAdvancedModelSettingsExpanded, audioModelSettingsExpanded, configButlerBatchModalOpen, configButlerExpanded, globalConfigPresetsExpanded, imageModelSettingsExpanded, seedanceSettingsExpanded, setActiveSettingsTab, setAllAdvancedModelSettings, setAudioModelSettingsExpanded, setConfigButlerExpanded, setGlobalConfigPresetsExpanded, setImageModelSettingsExpanded, setSeedanceSettingsExpanded, setTextModelSettingsExpanded, setTtsMusicSettingsExpanded, setVideoModelSettingsExpanded, storedGlobalConfigs, textModelSettingsExpanded, tianjiSeedanceSettingsMode, ttsMusicSettingsExpanded, updateInfo, videoModelSettingsExpanded, $e, BACKUP_MODULE_LABELS, _e, apiConfigs, appLanguage, applyConfigButlerBatchResults, applyConfigButlerResult, applyLitterboxUploadPreset, applyPerformanceProfile, applyStoredGlobalConfig, applyTianjiSeedanceSettingsMode, audioModelApiBindings, audioModels, autoDownloadGeneratedResults, backupExportSelection, cleanStorageOptimization, configButlerAgentExpanded, configButlerUseAssistant, setConfigButlerUseAssistant, configButlerApiKey, configButlerApiUrl, configButlerBatchActiveCategory, configButlerBatchItems, configButlerBatchLoading, configButlerDocUrl, configButlerLoading, configButlerResultStale, setConfigButlerResultStale, configButlerMode, configButlerModel, configButlerProtocol, configButlerResultText, configButlerTargetApiConfigId, configButlerTargetCategory, configButlerTargetModel, currentLimits, customPublicUploadConfig, customUploadConfigExpanded, dailyUsageCount, deviceId, downloadDirectory, editSeedancePortrait, enableStorageOptimization, expanded, extensionToolInstalling, extensionToolStatus, handleAddPreset, handleBackupImportFile, handleRemovePreset, handleSeedancePortraitFile, handleServerVerify, imageCompatResolutions, imageModelApiBindings, imageModels, importExtensionToolPack, installExtensionTool, layeredRunConcurrencyOptions, layeredRunMaxConcurrency, manageStorageOptimizationTrash, maxPollingDuration, membershipCode, openBackupExportDialog, performanceProfile, pollingInterval, presetPrompts, projects, purgeStorageOptimizationTrash, qiniuConfig, qiniuJsonImportOpen, qiniuJsonImportText, qiniuUploadConfigExpanded, refreshExtensionToolStatus, refreshStorageOptimizationStatus, removeSeedancePortrait, resetJixinDefaultConfiguration, resetSeedancePortraitForm, restoreStorageOptimizationTrash, runConfigButler, runConfigButlerBatch, runNextStorageMigration, saveSeedancePortraitForm, saveStoredGlobalConfigApiDocUrl, scanStorageOptimization, seedanceDurations, seedanceEnableWebSearch, seedanceGenerateAudio, seedanceModel, seedancePortraitEditingId, seedancePortraitFileInputRef, seedancePortraitForm, seedancePortraitLibraryExpanded, seedanceRatios, seedanceResolutions, seedanceUploadMode, seedanceVirtualPortraits, seedanceWatermark, setActiveStoredGlobalConfigId, setApiConfigs, setArkTrustedAssetConfig, setAppLanguage, setAudioModelApiBindings, setAudioModels, setAutoDownloadGeneratedResults, setBackupExportSelection, setConfigButlerAgentExpanded, setConfigButlerApiKey, setConfigButlerApiUrl, setConfigButlerBatchActiveCategory, setConfigButlerBatchItems, setConfigButlerBatchModalOpen, setConfigButlerDocUrl, setConfigButlerMode, setConfigButlerModel, setConfigButlerProtocol, setConfigButlerResultText, setConfigButlerTargetApiConfigId, setConfigButlerTargetCategory, setConfigButlerTargetModel, setCustomPublicUploadConfig, setCustomUploadConfigExpanded, setDownloadDirectory, setExpanded, setImageCompatResolutions, setImageModelApiBindings, setImageModels, setLayeredRunConcurrencyOptions, setLayeredRunMaxConcurrency, setMaxPollingDuration, setMembershipCode, setPollingInterval, setQiniuConfig, setQiniuJsonImportOpen, setQiniuJsonImportText, setQiniuUploadConfigExpanded, setSeedanceDurations, setSeedanceEnableWebSearch, setSeedanceGenerateAudio, setSeedanceModel, setSeedancePortraitForm, setSeedancePortraitLibraryExpanded, setSeedanceRatios, setSeedanceResolutions, setSeedanceUploadMode, setSeedanceWatermark, setShowQiniuSecretKey, setShowTosSecretKey, setStorageOptimizationLastResult, setStorageOptimizationPaused, setStoredGlobalConfigs, setTextModelApiBindings, setThemeMode, setTianjiSeedanceModel, setTongyiWanxiangDurations, setTongyiWanxiangEditModels, setTongyiWanxiangImageModels, setTongyiWanxiangRatios, setTongyiWanxiangReferenceImageModels, setTongyiWanxiangResolutions, setTongyiWanxiangSettingsExpanded, setTongyiWanxiangTextModels, setTosConfig, setTosUploadConfigExpanded, setTtsMusicModel, setVideoAspectRatios, setVideoDurations, setVideoModelApiBindings, setVideoModels, setVideoResolutions, showQiniuSecretKey, showStorageOptimizationDetails, showToast2, showTosSecretKey, storageOptimizationBusy, storageOptimizationEnabled, storageOptimizationLastResult, storageOptimizationPaused, storageOptimizationStatus, textModelApiBindings, textModels, themeMode, tianjiSeedanceModel, tongyiWanxiangDurations, tongyiWanxiangEditModels, tongyiWanxiangImageModels, tongyiWanxiangRatios, tongyiWanxiangReferenceImageModels, tongyiWanxiangResolutions, tongyiWanxiangSettingsExpanded, tongyiWanxiangTextModels, tosConfig, tosUploadConfigExpanded, ttsMusicModel, updatePresetField, users, videoAspectRatios, videoDurations, videoModelApiBindings, videoModels, videoResolutions }),
+            jsx(WanJuanSettingsSectionB, { connectionSettings, connectionsReady: modelConfigurationReady && !assistantSettingsUnavailable, onConfigureWithAssistant: configureWithAssistant, onImportModelTemplate: importModelTemplate, onReturnToAssistant:assistantSettingsReturn?()=>{setAssistantSettingsReturn(false);setAssistantLegacyMode(false);setActiveView(`agents`);}:undefined, modelProtocolRegistry, activeSettingsTab, arkTrustedAssetConfig, activeStoredGlobalConfigId, activeView, allAdvancedModelSettingsExpanded, audioModelSettingsExpanded, configButlerBatchModalOpen, configButlerExpanded, globalConfigPresetsExpanded, imageModelSettingsExpanded, seedanceSettingsExpanded, setActiveSettingsTab, setAllAdvancedModelSettings, setAudioModelSettingsExpanded, setConfigButlerExpanded, setGlobalConfigPresetsExpanded, setImageModelSettingsExpanded, setSeedanceSettingsExpanded, setTextModelSettingsExpanded, setTtsMusicSettingsExpanded, setVideoModelSettingsExpanded, storedGlobalConfigs, textModelSettingsExpanded, tianjiSeedanceSettingsMode, ttsMusicSettingsExpanded, updateInfo, videoModelSettingsExpanded, $e, BACKUP_MODULE_LABELS, _e, apiConfigs, appLanguage, applyConfigButlerBatchResults, applyConfigButlerResult, applyLitterboxUploadPreset, applyPerformanceProfile, applyStoredGlobalConfig, applyTianjiSeedanceSettingsMode, audioModelApiBindings, audioModels, autoDownloadGeneratedResults, backupExportSelection, cleanStorageOptimization, configButlerAgentExpanded, configButlerUseAssistant, setConfigButlerUseAssistant, configButlerApiKey, configButlerApiUrl, configButlerBatchActiveCategory, configButlerBatchItems, configButlerBatchLoading, configButlerDocUrl, configButlerLoading, configButlerResultStale, setConfigButlerResultStale, configButlerMode, configButlerModel, configButlerProtocol, configButlerResultText, configButlerTargetApiConfigId, configButlerTargetCategory, configButlerTargetModel, currentLimits, customPublicUploadConfig, customUploadConfigExpanded, dailyUsageCount, deviceId, downloadDirectory, editSeedancePortrait, enableStorageOptimization, expanded, extensionToolInstalling, extensionToolStatus, handleAddPreset, handleBackupImportFile, handleRemovePreset, handleSeedancePortraitFile, handleServerVerify, imageCompatResolutions, imageModelApiBindings, imageModels, importExtensionToolPack, installExtensionTool, layeredRunConcurrencyOptions, layeredRunMaxConcurrency, manageStorageOptimizationTrash, maxPollingDuration, membershipCode, openBackupExportDialog, performanceProfile, pollingInterval, presetPrompts, projects, purgeStorageOptimizationTrash, qiniuConfig, qiniuJsonImportOpen, qiniuJsonImportText, qiniuUploadConfigExpanded, refreshExtensionToolStatus, refreshStorageOptimizationStatus, removeSeedancePortrait, resetSeedancePortraitForm, restoreStorageOptimizationTrash, runConfigButler, runConfigButlerBatch, runNextStorageMigration, saveSeedancePortraitForm, saveStoredGlobalConfigApiDocUrl, scanStorageOptimization, seedanceDurations, seedanceEnableWebSearch, seedanceGenerateAudio, seedanceModel, seedancePortraitEditingId, seedancePortraitFileInputRef, seedancePortraitForm, seedancePortraitLibraryExpanded, seedanceRatios, seedanceResolutions, seedanceUploadMode, seedanceVirtualPortraits, seedanceWatermark, setActiveStoredGlobalConfigId, setApiConfigs, setArkTrustedAssetConfig, setAppLanguage, setAudioModelApiBindings, setAudioModels, setAutoDownloadGeneratedResults, setBackupExportSelection, setConfigButlerAgentExpanded, setConfigButlerApiKey, setConfigButlerApiUrl, setConfigButlerBatchActiveCategory, setConfigButlerBatchItems, setConfigButlerBatchModalOpen, setConfigButlerDocUrl, setConfigButlerMode, setConfigButlerModel, setConfigButlerProtocol, setConfigButlerResultText, setConfigButlerTargetApiConfigId, setConfigButlerTargetCategory, setConfigButlerTargetModel, setCustomPublicUploadConfig, setCustomUploadConfigExpanded, setDownloadDirectory, setExpanded, setImageCompatResolutions, setImageModelApiBindings, setImageModels, setLayeredRunConcurrencyOptions, setLayeredRunMaxConcurrency, setMaxPollingDuration, setMembershipCode, setPollingInterval, setQiniuConfig, setQiniuJsonImportOpen, setQiniuJsonImportText, setQiniuUploadConfigExpanded, setSeedanceDurations, setSeedanceEnableWebSearch, setSeedanceGenerateAudio, setSeedanceModel, setSeedancePortraitForm, setSeedancePortraitLibraryExpanded, setSeedanceRatios, setSeedanceResolutions, setSeedanceUploadMode, setSeedanceWatermark, setShowQiniuSecretKey, setShowTosSecretKey, setStorageOptimizationLastResult, setStorageOptimizationPaused, setStoredGlobalConfigs, setTextModelApiBindings, setThemeMode, setTianjiSeedanceModel, setTongyiWanxiangDurations, setTongyiWanxiangEditModels, setTongyiWanxiangImageModels, setTongyiWanxiangRatios, setTongyiWanxiangReferenceImageModels, setTongyiWanxiangResolutions, setTongyiWanxiangSettingsExpanded, setTongyiWanxiangTextModels, setTosConfig, setTosUploadConfigExpanded, setTtsMusicModel, setVideoAspectRatios, setVideoDurations, setVideoModelApiBindings, setVideoModels, setVideoResolutions, showQiniuSecretKey, showStorageOptimizationDetails, showToast2, showTosSecretKey, storageOptimizationBusy, storageOptimizationEnabled, storageOptimizationLastResult, storageOptimizationPaused, storageOptimizationStatus, textModelApiBindings, textModels, themeMode, tianjiSeedanceModel, tongyiWanxiangDurations, tongyiWanxiangEditModels, tongyiWanxiangImageModels, tongyiWanxiangRatios, tongyiWanxiangReferenceImageModels, tongyiWanxiangResolutions, tongyiWanxiangSettingsExpanded, tongyiWanxiangTextModels, tosConfig, tosUploadConfigExpanded, ttsMusicModel, updatePresetField, users, videoAspectRatios, videoDurations, videoModelApiBindings, videoModels, videoResolutions }),
           ],
         }),
         backupDialogState &&

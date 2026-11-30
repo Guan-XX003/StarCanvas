@@ -1,31 +1,17 @@
 // @ts-nocheck
 /** WanJuanSettingsSectionD：自 WanJuanAppRoot render 抽出的 JSX 段，props 传入，行为不变。 */
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
-import { WanJuanConfigButlerErrorAssistant } from "../components/config-butler-error-assistant";
+import { requestAssistantNodeFailure } from "../lib/assistant-task-inspection";
 import { WanJuanGlobalTasksPanel } from "../components/global-tasks-panel";
 import { WanJuanProjectGroupPanel } from "../components/project-group-panel";
 import { WanJuanProjectMenu } from "../components/project-menu";
 import { WanJuanRenameProjectDialog } from "../components/rename-project-dialog";
-import { BookOpen } from "lucide-react";
-import { useEffect, useState } from "react";
-
-const WANJUAN_BEGINNER_GUIDE_URL =
-  "https://kcn07wr6x9xu.feishu.cn/docx/JcmqdxcI9oSt9yxEatscvioEnHn";
-const WANJUAN_BEGINNER_GUIDE_OPENED_KEY = "wanjuan.beginnerGuideOpened.v1";
 
 export function WanJuanSettingsSectionD(props: any) {
   const {
     ConfirmRenameProject,
-    applyConfigButlerManualProtocolFix,
     canManualRecoverImageTask,
     canManuallyRefreshGlobalTask,
-    configButlerManualProblemPart,
-    configButlerManualProtocolName,
-    configButlerManualProtocolOpen,
-    configButlerManualProtocolText,
-    configButlerRepairHistory,
-    configButlerRepairHistoryOpen,
-    configErrorAssistantTheme,
     confirmProjectGroupRename,
     createProjectGroup,
     deleteProjectGroup,
@@ -37,7 +23,6 @@ export function WanJuanSettingsSectionD(props: any) {
     moveProjectToGroup,
     newProjectGroupId,
     newProjectName,
-    openConfigButlerManualProblemFields,
     persistProjectGroups,
     projectGroupDraft,
     projectGroupList,
@@ -45,14 +30,6 @@ export function WanJuanSettingsSectionD(props: any) {
     refreshGlobalTask,
     renameProjectGroup,
     renameProjectName,
-    rollbackConfigButlerRepair,
-    setConfigButlerErrorAssistant,
-    setConfigButlerErrorAssistantMinimized,
-    setConfigButlerManualProblemPart,
-    setConfigButlerManualProtocolName,
-    setConfigButlerManualProtocolOpen,
-    setConfigButlerManualProtocolText,
-    setConfigButlerRepairHistoryOpen,
     setEditingProjectGroupId,
     setEditingProjectGroupName,
     setNewProjectName,
@@ -61,7 +38,6 @@ export function WanJuanSettingsSectionD(props: any) {
     setRenameProjectId,
     setRenameProjectName,
     ungroupedProjectList,
-    applyConfigButlerErrorAssistantFix,
     $e,
     Trash2,
     VtRenameProject,
@@ -80,8 +56,6 @@ export function WanJuanSettingsSectionD(props: any) {
     audioModelApiBindings,
     audioModelProtocolBindings,
     audioModels,
-    configButlerErrorAssistant,
-    configButlerErrorAssistantMinimized,
     customPublicUploadConfig,
     deleteCustomNodeTemplate,
     edges,
@@ -112,7 +86,7 @@ export function WanJuanSettingsSectionD(props: any) {
     projects,
     qiniuConfig,
     renameProjectId,
-    runManualConfigButlerErrorQuery,
+    setAssistantLauncherHost,
     runStorageMigrationForProject,
     seedanceDurations,
     seedanceEnableWebSearch,
@@ -160,46 +134,6 @@ export function WanJuanSettingsSectionD(props: any) {
     videoModels,
     videoResolutions,
   } = props;
-  const [beginnerGuideUnseen, setBeginnerGuideUnseen] = useState(() => {
-    try {
-      return window.localStorage.getItem(WANJUAN_BEGINNER_GUIDE_OPENED_KEY) !== `1`;
-    } catch {
-      return true;
-    }
-  });
-  const [beginnerGuideCoachmarkVisible, setBeginnerGuideCoachmarkVisible] = useState(beginnerGuideUnseen);
-
-  useEffect(() => {
-    if (!beginnerGuideUnseen || !beginnerGuideCoachmarkVisible) return;
-    const timer = window.setTimeout(() => setBeginnerGuideCoachmarkVisible(false), 10000);
-    return () => window.clearTimeout(timer);
-  }, [beginnerGuideCoachmarkVisible, beginnerGuideUnseen]);
-
-  const openBeginnerGuide = async (event: any) => {
-    event.preventDefault();
-    event.stopPropagation();
-    try {
-      let opened = false;
-      if (window.wanjuanDesktop?.openExternal) {
-        const result = await window.wanjuanDesktop.openExternal(WANJUAN_BEGINNER_GUIDE_URL);
-        opened = result?.ok === true;
-      } else {
-        window.open(WANJUAN_BEGINNER_GUIDE_URL, `_blank`, `noopener,noreferrer`);
-        opened = true;
-      }
-      if (!opened) {
-        showToast2?.(`无法打开新手操作手册，请稍后重试`);
-        return;
-      }
-      try {
-        window.localStorage.setItem(WANJUAN_BEGINNER_GUIDE_OPENED_KEY, `1`);
-      } catch {}
-      setBeginnerGuideUnseen(false);
-      setBeginnerGuideCoachmarkVisible(false);
-    } catch (error) {
-      showToast2?.(`无法打开新手操作手册：${error?.message || error}`);
-    }
-  };
 
   return jsxs(`div`, {
               "data-wanjuan-assistant-view": `canvas`,
@@ -297,42 +231,7 @@ export function WanJuanSettingsSectionD(props: any) {
 	                    jsx(`div`, {
 	                      className: `flex items-center gap-2`,
 	                      children: [
-	                        jsxs(`div`, {
-	                          className: `wanjuan-beginner-guide-anchor`,
-	                          children: [
-	                            jsxs(`button`, {
-	                              type: `button`,
-	                              className: `wanjuan-topbar-notification-button wanjuan-beginner-guide-button ${beginnerGuideUnseen ? `is-unseen` : ``}`,
-	                              title: `新手操作手册`,
-	                              "aria-label": `打开新手操作手册`,
-	                              onClick: openBeginnerGuide,
-	                              children: [
-	                                jsx(BookOpen, {
-	                                  size: 18,
-	                                  "aria-hidden": `true`,
-	                                }),
-	                                beginnerGuideUnseen && jsx(`span`, {
-	                                  className: `wanjuan-beginner-guide-dot`,
-	                                  "aria-hidden": `true`,
-	                                }),
-	                              ],
-	                            }),
-	                            beginnerGuideCoachmarkVisible &&
-	                            jsxs(`div`, {
-	                              className: `wanjuan-beginner-guide-coachmark`,
-	                              role: `status`,
-	                              "aria-live": `polite`,
-	                              children: [
-	                                jsx(`strong`, {
-	                                  children: `第一次使用？从这里开始`,
-	                                }),
-	                                jsx(`span`, {
-	                                  children: `查看模型配置和画布操作手册`,
-	                                }),
-	                              ],
-	                            }),
-	                          ],
-	                        }),
+                        jsx(`div`, { ref: setAssistantLauncherHost, className: `wj-assistant-launch-slot` }),
 	                        jsxs(`button`, {
 	                          type: `button`,
 	                          className: `wanjuan-topbar-notification-button`,
@@ -371,64 +270,6 @@ export function WanJuanSettingsSectionD(props: any) {
 	                            }),
 	                          ],
 	                        }),
-	                        jsxs(`button`, {
-	                          onClick: runManualConfigButlerErrorQuery,
-	                          className: `bg-transparent text-white border border-white pl-3 pr-8 py-1 rounded text-xs hover:bg-white/10 transition-colors flex items-center gap-1 relative`,
-	                          title: `手动查询任务清单中最新一次失败任务的错误原因`,
-                          style: {
-                            height: `30px`,
-                            minWidth: `92px`,
-                          },
-                          children: [
-                            jsx(`span`, {
-                              className: `font-bold`,
-                              children: wanjuanT(`错误查询`),
-                            }),
-                            jsxs(`svg`, {
-                              xmlns: `http://www.w3.org/2000/svg`,
-                              viewBox: `0 0 24 24`,
-                              fill: `none`,
-                              strokeLinecap: `round`,
-                              strokeLinejoin: `round`,
-                              style: {
-                                position: `absolute`,
-                                right: `10px`,
-                                top: `50%`,
-                                width: `16px`,
-                                height: `16px`,
-                                transform: `translateY(-50%)`,
-                                color: configButlerErrorAssistant?.status === `checking` && configButlerErrorAssistantMinimized ? `#ef4444` : `#60a5fa`,
-                              },
-                              children: [
-                                jsx(`path`, {
-                                  d: `M4 10h16`,
-                                  stroke: `currentColor`,
-                                  strokeWidth: `2`,
-                                }),
-                                jsx(`path`, {
-                                  d: `M7 10l1.4-4.2A2 2 0 0 1 10.3 4h3.4a2 2 0 0 1 1.9 1.8L17 10`,
-                                  stroke: `currentColor`,
-                                  strokeWidth: `2`,
-                                }),
-                                jsx(`path`, {
-                                  d: `M6 10v3a6 6 0 0 0 12 0v-3`,
-                                  stroke: `currentColor`,
-                                  strokeWidth: `2`,
-                                }),
-                                jsx(`path`, {
-                                  d: `M9 14h.01M15 14h.01`,
-                                  stroke: `currentColor`,
-                                  strokeWidth: `2.4`,
-                                }),
-                                jsx(`path`, {
-                                  d: `M10 18h4`,
-                                  stroke: `currentColor`,
-                                  strokeWidth: `2`,
-                                }),
-                              ],
-                            }),
-                          ],
-                        }),
                         jsxs(`button`, {
                           onClick: () => setIsOpen(!isOpen),
                           className: `bg-transparent text-white border border-white pl-3 pr-8 py-1 rounded text-xs hover:bg-white/10 transition-colors flex items-center gap-1 relative`,
@@ -466,35 +307,15 @@ export function WanJuanSettingsSectionD(props: any) {
   canManuallyRefreshGlobalTask,
   globalTasks,
   handleManualRecoverImageTask,
+  onInspectTask: (taskId, nodeId) => {
+    if (requestAssistantNodeFailure({ source:`task`, taskId, nodeId:typeof nodeId===`string`?nodeId:``, isCurrent:()=>true })) setIsOpen(false);
+  },
   refreshGlobalTask,
   setIsOpen,
   updateGlobalTasks,
 }),
                   ],
                 }),
-                configButlerErrorAssistant &&
-                !configButlerErrorAssistantMinimized &&
-                jsx(WanJuanConfigButlerErrorAssistant, {
-  applyConfigButlerErrorAssistantFix,
-  applyConfigButlerManualProtocolFix,
-  configButlerErrorAssistant,
-  configButlerManualProblemPart,
-  configButlerManualProtocolName,
-  configButlerManualProtocolOpen,
-  configButlerManualProtocolText,
-  configButlerRepairHistory,
-  configButlerRepairHistoryOpen,
-  configErrorAssistantTheme,
-  openConfigButlerManualProblemFields,
-  rollbackConfigButlerRepair,
-  setConfigButlerErrorAssistant,
-  setConfigButlerErrorAssistantMinimized,
-  setConfigButlerManualProblemPart,
-  setConfigButlerManualProtocolName,
-  setConfigButlerManualProtocolOpen,
-  setConfigButlerManualProtocolText,
-  setConfigButlerRepairHistoryOpen,
-}),
                 jsx(`div`, {
                   className: `flex-1 relative`,
                   // Do not mount editable model nodes against boot defaults.

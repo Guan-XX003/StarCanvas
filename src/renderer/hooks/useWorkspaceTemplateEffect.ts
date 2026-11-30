@@ -3,7 +3,6 @@
  */
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import type { Ref, Toast, WjNode } from "../lib/app-types";
-import { WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_TEXT_MODELS } from "../lib/jixin-catalog";
 import { localPathFromProjectFileUrl } from "../lib/project-asset-binding";
 
 interface UseWorkspaceTemplateEffectDeps {
@@ -133,7 +132,7 @@ export function useWorkspaceTemplateEffect(deps: UseWorkspaceTemplateEffectDeps)
 			          }),
 			          nodeData = {
 			            prompt: String(template.prompt || ``),
-			            selectedModel: String(template.modelName || (template.sourceProvider === `tongyi-wanxiang` ? WANJUAN_JIXIN_BUILTIN_TONGYI_WANXIANG_TEXT_MODELS[0] : ``)),
+			            selectedModel: String(template.modelName || ``),
 			            wanjuanModelManual: template.sourceProvider === `tongyi-wanxiang` ? true : undefined,
 			            seedanceMode: params.seedanceMode === `tianji` || template.sourceProvider === `tianji-seedance` ? `tianji` : `official`,
 			            tianjiSeedanceGenerationMode: params.tianjiSeedanceGenerationMode || template.generationMode || `text-to-video`,

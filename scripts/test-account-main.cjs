@@ -352,6 +352,9 @@ async function run() {
   relayAccountMode = "active";
   const activatedRelay = await service.getRelayAccount();
   assert.equal(activatedRelay.relay.status, "active", "pending provisioning can activate without another login");
+  assert.equal(service.sanitizeAccountState().managedRelayOptedIn, false);
+  await assert.rejects(() => service.prepareManagedRelayRequest("https://jixing.guancn.uk/v1/models", { Authorization: "Bearer __WANJUAN_MANAGED_RELAY__" }), { code: "MANAGED_RELAY_OPT_IN_REQUIRED" });
+  assert.equal(service.setManagedRelayOptIn({ enabled: true, accountId: registered.user.id }).managedRelayOptedIn, true);
   assert.equal((await service.prepareManagedRelayRequest("https://jixing.guancn.uk/v1/models", { Authorization: "Bearer __WANJUAN_MANAGED_RELAY__" })).managed, true);
 
   mock.timers.enable({ apis: ["setTimeout"] });
@@ -390,6 +393,7 @@ async function run() {
   const loggedIn = await service.loginAccount({ identifier: "Tester@Example.com", code: "123456" });
   assert.equal(loggedIn.authenticated, true);
   assert.equal(loggedIn.relay.status, "active");
+  assert.equal(loggedIn.managedRelayOptedIn, false, "logging back in never reactivates an old consent");
   assert.equal(Object.hasOwn(loggedIn.relay, "membershipMultiplier"), false, "legacy pricing multiplier is excluded from future account state");
   assert.equal(loggedIn.wallet.availableAmount, 20.6);
   assert.equal(loggedIn.wallet.promoExpiresAt, "2026-09-17T00:00:00.000Z");
@@ -410,6 +414,9 @@ async function run() {
   assert.equal(managedCredentialCall.credentialPurpose, "managed-config");
   assert.equal(managedCredentialCall.credentialDeviceId, "dev_test");
 
+  assert.throws(() => service.setManagedRelayOptIn({ enabled: true, accountId: "another-account" }), { code: "MANAGED_RELAY_ACCOUNT_CHANGED" });
+  service.setManagedRelayOptIn({ enabled: true, accountId: loggedIn.user.id });
+  assert.equal((await service.prepareManagedRelayRequest("https://jixing.guancn.uk/v1/models", {})).managed, false, "even after consent the main process must not inject a key into a non-managed request");
   const managedRequest = await service.prepareManagedRelayRequest("https://jixing.guancn.uk/v1/models", {
     Authorization: "Bearer __WANJUAN_MANAGED_RELAY__",
     "x-api-key": "__WANJUAN_MANAGED_RELAY__",
@@ -422,6 +429,9 @@ async function run() {
   const manualRequest = await service.prepareManagedRelayRequest("https://jixing.guancn.uk/v1/models", { Authorization: "Bearer sk-user-manual" });
   assert.equal(manualRequest.managed, false);
   assert.equal(manualRequest.headers.Authorization, "Bearer sk-user-manual");
+  assert.equal(service.setManagedRelayOptIn({ enabled: false, accountId: loggedIn.user.id }).managedRelayOptedIn, false);
+  await assert.rejects(() => service.prepareManagedRelayRequest("https://jixing.guancn.uk/v1/models", { Authorization: "Bearer __WANJUAN_MANAGED_RELAY__" }), { code: "MANAGED_RELAY_OPT_IN_REQUIRED" });
+  service.setManagedRelayOptIn({ enabled: true, accountId: loggedIn.user.id });
   for (const unsafeUrl of [
     "https://user:jixin-secret@jixing.guancn.uk/v1/models",
     "https://jixing.guancn.uk:8443/v1/models",
@@ -708,7 +718,7 @@ async function run() {
   assert.equal(service.sanitizeAccountState().featureFlags.relayManagedConfig, false);
   await assert.rejects(
     () => service.prepareManagedRelayRequest("https://jixing.guancn.uk/v1/models", { Authorization: "Bearer __WANJUAN_MANAGED_RELAY__" }),
-    /暂不可用/,
+    { code: "MANAGED_RELAY_OPT_IN_REQUIRED" },
     "logout disables the managed credential without touching manual configurations",
   );
 

@@ -35,10 +35,11 @@ export function applicationTaskRecordSnapshot(records:unknown,jobs:Map<string,an
  }
  const result=[...records,...jobs.values()];if(result.length>2000)fail('OPERATION_RESULT_LIMIT');return result;
 }
-export function findApplicationTask(records:any[],id:string){
+export function findApplicationTask(records:any[],id:string,{exactOnly=false}:{exactOnly?:boolean}={}){
  applicationTaskIdentifier(id);
  const exact=records.filter(t=>t&&typeof t==='object'&&t.id===id);
  if(exact.length>1)fail('OPERATION_TASK_AMBIGUOUS');if(exact.length===1)return exact[0];
+ if(exactOnly)return null;
  const nodes=records.filter(t=>t&&typeof t==='object'&&t.nodeId===id);if(!nodes.length)return null;
  const task=selectLatestApplicationTask(nodes);if(!task)fail('OPERATION_TASK_AMBIGUOUS');return task;
 }

@@ -32,6 +32,9 @@ const isMergeableNodeTask = (task: GlobalTask) => {
 };
 
 const nodeTaskMergeKey = (task: GlobalTask) => {
+  // Modern generation records identify a single attempt. Fuzzy merging on
+  // node/model/prompt would erase a newer attempt or transplant an older error.
+  if (task.assistantAttempt === true) return ``;
   if (!isMergeableNodeTask(task)) return ``;
   return [
     task?.projectId || `default`,

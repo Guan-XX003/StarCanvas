@@ -182,14 +182,15 @@ function sunoHeaders(apiKey: string, json = true): Record<string, string> {
 
 /** 提交 /suno/submit/music，返回 taskId */
 export async function submitSunoMusic(
-  baseUrl: string, apiKey: string, body: Record<string, any>, fetchImpl: FetchLike = (globalThis as any).fetch,
+  baseUrl: string, apiKey: string, body: Record<string, any>, fetchImpl: FetchLike = (globalThis as any).fetch, protocol?:ProtocolConfig,
 ): Promise<string> {
-  const resp = await fetchImpl(sunoUrl(baseUrl, SUNO_ENDPOINTS.submit), {
+  const resp = await fetchImpl(sunoUrl(baseUrl,protocol?.submitPath||SUNO_ENDPOINTS.submit), {
     method: "POST", headers: sunoHeaders(apiKey, true), body: JSON.stringify(body),
   });
   const json = await resp.json().catch(() => ({}));
-  const taskId = typeof json?.data === "string" ? json.data : json?.data?.task_id || json?.task_id || json?.data?.id;
+  const taskId = protocol?readRelayField(json,protocol.responseMapping?.taskId):typeof json?.data === "string" ? json.data : json?.data?.task_id || json?.task_id || json?.data?.id;
   if (!resp.ok || !taskId) {
+    if(protocol)throw new Error(`HTTP ${resp.status}: Suno submission unsuccessful`);
     throw new Error(`Suno 提交失败: ${json?.message || json?.error?.message || resp.status}`);
   }
   return String(taskId);
@@ -202,6 +203,7 @@ export async function pollSunoTask(
     fetchImpl?: FetchLike; intervalMs?: number; timeoutMs?: number;
     sleep?: (ms: number) => Promise<void>; now?: () => number;
     onTick?: (status: string, progress: string, clips: SunoClip[]) => void; signal?: { aborted: boolean };
+    protocol?:ProtocolConfig;
   } = {},
 ): Promise<{ status: string; clips: SunoClip[] }> {
   const fetchImpl = opts.fetchImpl || (globalThis as any).fetch;
@@ -212,14 +214,23 @@ export async function pollSunoTask(
   const start = now();
   for (;;) {
     if (opts.signal?.aborted) throw new Error("Suno 轮询已取消");
-    const resp = await fetchImpl(`${sunoUrl(baseUrl, SUNO_ENDPOINTS.fetch)}/${encodeURIComponent(taskId)}`, { method: "GET", headers: sunoHeaders(apiKey, false) });
+    const path=opts.protocol?.pollPath?.replace(/\{(?:taskId|task_id|id)\}/g,encodeURIComponent(taskId));
+    const resp = await fetchImpl(path?sunoUrl(baseUrl,path):`${sunoUrl(baseUrl, SUNO_ENDPOINTS.fetch)}/${encodeURIComponent(taskId)}`, { method: "GET", headers: sunoHeaders(apiKey, false) });
+    if(opts.protocol&&!resp.ok)throw new Error(`HTTP ${resp.status}: Suno status unavailable`);
     const json = await resp.json().catch(() => ({}));
-    const status = extractSunoTaskStatus(json);
-    const clips = extractSunoClips(json);
+    const status = opts.protocol?String(readRelayField(json,opts.protocol.responseMapping?.status)||''):extractSunoTaskStatus(json);
+    let clips = extractSunoClips(json);
+    const audio=opts.protocol&&readRelayField(json,opts.protocol.responseMapping?.audio||opts.protocol.responseMapping?.url);
+    if(typeof audio==='string'&&!clips.some(clip=>clip.audioUrl))clips=extractSunoClips({clips:[{id:taskId,audio_url:audio}]});
     opts.onTick?.(status, String(json?.data?.progress ?? ""), clips);
-    if (sunoTaskIsSuccess(status)) return { status, clips };
+    if (sunoTaskIsSuccess(status)) {
+      if(opts.protocol&&!clips.some(clip=>clip.audioUrl))throw Error('Suno result missing');
+      return { status, clips };
+    }
     if (sunoTaskIsFailure(status)) throw new Error(`Suno 生成失败：${extractSunoFailReason(json) || status}`);
     if (now() - start > timeoutMs) throw new Error(`Suno 生成超时，请稍后用任务ID查询：${taskId}`);
     await sleep(intervalMs);
   }
 }
+import {readRelayField} from './relay-catalog';
+import type {ProtocolConfig} from './app-types';

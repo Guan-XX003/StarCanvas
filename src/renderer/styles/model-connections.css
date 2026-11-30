@@ -1,0 +1,41 @@
+.wj-model-connections { display: grid; gap: 16px; color: var(--wj-text); min-width: 0; }
+.wj-model-connections-heading, .wj-model-connections-managed, .wj-model-connections-dialog > header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.wj-model-connections-heading h1 { font-size: 22px; font-weight: 650; margin: 0; letter-spacing: -.025em; }
+.wj-model-connections :is(p, small) { color: var(--wj-muted, var(--wj-text)); font-size: 12px; line-height: 1.5; }
+.wj-model-connections-heading p, .wj-model-connections-managed p { margin: 4px 0 0; }
+.wj-model-connections-actions, .wj-model-connections-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.wj-model-connections :is(button.wanjuan-settings-button, button.wanjuan-settings-save-button) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; min-height: 34px; font-size: 12px; border: 1px solid var(--wj-control-border); border-radius: 12px; }
+.wj-model-connections button:disabled { opacity: .53; cursor: not-allowed; }
+.wj-model-connections button:focus-visible, .wj-model-connections-dialog :is(select, input):focus-visible { outline: 2px solid var(--wj-accent); outline-offset: 2px; }
+.wj-model-connections-tabs { border-bottom: 1px solid var(--wj-control-border); padding-bottom: 8px; }
+.wj-model-connection-tab[aria-pressed=true] { font-weight: 650; }
+.wj-model-connections-list { overflow: hidden; }
+.wj-model-connections-list > ul, .wj-model-connections-template-list { list-style: none; padding: 0; margin: 0; }
+.wj-model-connections-list > ul > li { display: grid; align-items: center; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--wj-control-border); font-size: 13px; overflow-wrap: anywhere; }
+.wj-model-connections-list > ul > li:last-child { border-bottom: 0; }
+.wj-model-connections-list > ul small { display: block; }
+.wj-model-connections-empty, .wj-model-connections-managed, .wj-model-connections-editor { padding: 14px; }
+.wj-model-connections-empty { padding-block: 24px; }
+.wj-model-connections-managed { border-bottom: 1px solid var(--wj-control-border); }
+.wj-model-connections-edit { margin: 8px 14px 12px; }
+.wj-model-connections-editor > button { margin-bottom: 10px; }
+/* Keep the drawer controls below the desktop title bar. Electron performs
+   native drag hit testing before DOM hit testing, even over a modal. */
+.wj-model-connections-dialog { position: fixed; inset: 76px 0 0 auto; margin: 0; width: min(680px, calc(100vw - 20px)); max-width: 100%; height: auto; max-height: calc(100% - 76px); padding: 0; color: var(--wj-text); background: var(--wj-surface); border: 1px solid var(--wj-control-border); border-radius: 20px 0 0 20px; -webkit-app-region: no-drag; }
+.wj-model-connections-dialog[open] { display: flex; flex-direction: column; }
+.wj-model-connections-dialog::backdrop { background: rgba(0,0,0,.43); }
+.wj-model-connections-dialog > header { border-bottom: 1px solid var(--wj-control-border); flex: none; align-items: center; padding: 12px 16px; }
+.wj-model-connections-dialog > header > h2 { font-size: 16px; font-weight: 650; }
+.wj-model-connections-dialog-body { min-height: 0; overflow: auto; display: grid; align-content: start; gap: 12px; padding: 14px 16px; }
+.wj-model-connections-dialog-body > button { justify-self: start; }
+.wj-model-connections-dialog-body select { max-width: 100%; padding: 5px 10px; }
+.wj-model-connections-template-list { display: grid; gap: 4px; max-height: min(55vh, 440px); overflow: auto; }
+.wj-model-connections-template-list label { display: flex; align-items: start; gap: 8px; padding: 6px 9px; overflow-wrap: anywhere; cursor: pointer; }
+.wj-model-connections-template-list small { display: block; }
+@media (max-width: 780px) {
+  .wj-model-connections-heading, .wj-model-connections-managed { flex-wrap: wrap; }
+  .wj-model-connections-list > ul > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wj-model-connections-list > ul > li > :first-child { grid-column: 1 / -1; }
+  .wj-model-connections-editor .wj-assistant-api-settings-row { flex-wrap: wrap; }
+  .wj-model-connections-editor .wj-assistant-api-settings-row > * { flex: 1 1 120px; }
+}

@@ -422,6 +422,7 @@ export const WanJuanVideoNode = reactMemo(({
         apiBindings: data.videoModelApiBindings, protocolBindings: data.videoModelProtocolBindings,
         registry: data.modelProtocolRegistry,
         selectedApiConfigId: seedanceApiConfigId || data.selectedApiConfigId || data.apiConfigId,
+        relaySelection:data.relaySelection,
       });
 	    let selectedVideoProtocolName = videoModelContract.protocolName,
 	      selectedVideoProtocol = videoModelContract.protocol || {},

@@ -7,6 +7,7 @@ import type { ApiBindings, ApiConfig, ProtocolBindings, ProtocolRegistry, Ref, S
 import { buildProjectMediaFileUrl, wanjuanResourceKind, wanjuanResourceMediaUrl } from "../lib/resource";
 import { mediaUrlToDataUrl, wanjuanCollectNodeReferenceMedia, wanjuanNodeTextValue, wanjuanNormalizeReferenceMediaUrl } from "../lib/reference-media";
 import { buildMediaApiUrl, parseSeedanceList } from "../lib/model-binding";
+import { wanjuanBoundConnectionKey } from "../lib/managed-relay";
 import { resolveMediaModelContract } from "../lib/media-model-contract";
 import { safeStringifyRequestForLog, serializeErrorPreview, WanJuanIsTransientNetworkError } from "../lib/log-utils";
 import { WanJuanGetPreferredModel } from "../lib/model-favorites";
@@ -15,6 +16,10 @@ import { wanjuanResetTianjiPortraitBindingForImage } from "../lib/tianji-portrai
 import { wanjuanAppendImageReferenceFiles, wanjuanBuildOpenAiImageReferencePlan } from "../lib/generation-reference";
 import { wanjuanBuildGeminiImageTransport, wanjuanExtractGeminiImage } from "../lib/gemini-image";
 import { safeGenerationError } from "../lib/custom-task-error";
+import { recordedFailureRoute,recordLocalGenerationFailure } from "../lib/assistant-node-diagnosis";
+import { captureAssistantRetry } from "../lib/assistant-node-retry";
+import {relayFetchFor} from '../lib/relay-network';
+import {relayRunReceipt} from '../lib/relay-verification';
 
 interface UseImageGenerationDeps {
   propImageApiKey: any;
@@ -84,18 +89,21 @@ export function useImageGeneration(deps: UseImageGenerationDeps) {
             imageModels = drawingModel ?
             WanJuanParseModelList(drawingModel) :
             [],
-            imageModelName =
-            WanJuanGetPreferredModel(imageModels, modelName || ``),
             imageSourceNode = getNodes().find((node) => node.id === nodeId),
+            imageSelection=imageSourceNode?.data?.relaySelection,
             imageModelContract = resolveMediaModelContract({
-              category: `image`, model: imageModelName, apiConfigs,
+              category: `image`, model: WanJuanGetPreferredModel(imageModels, modelName||''), apiConfigs,
               apiBindings: imageModelApiBindings, protocolBindings: imageModelProtocolBindings,
               registry: modelProtocolRegistry, apiBindingId,
               selectedApiConfigId: imageSourceNode?.data?.selectedApiConfigId || imageSourceNode?.data?.apiConfigId,
+              relaySelection:imageSelection,
             }),
+            imported=imageModelContract.relay,
+            imageModelName=imported?.route.model||WanJuanGetPreferredModel(imageModels,modelName||''),
+            fetch=relayFetchFor(imported?.config,imported?.protocol),
             imageConfig = imageModelContract.apiConfig,
-            imageApiUrl = imageConfig?.url || propImageApiUrl,
-            imageApiKey = imageConfig?.key || propImageApiKey,
+            imageApiUrl = imageConfig ? (imageConfig.url || ``) : propImageApiUrl,
+            imageApiKey = imageConfig ? wanjuanBoundConnectionKey(imageConfig) : propImageApiKey,
             normalizeImageApiBase = (value) =>
             String(value || ``)
             .replace(/\s+/g, ``)
@@ -137,7 +145,7 @@ export function useImageGeneration(deps: UseImageGenerationDeps) {
 	            isSuChuangGptImageApi =
 	            /api\.wuyinkeji\.com/i.test(imageApiBaseUrl) ||
 	            /\/api\/async\/image_gpt/i.test(imageApiBaseUrl),
-	            shouldForceGptImage2Async =
+	            shouldForceGptImage2Async = !imported&&
 	            isSuChuangGptImageApi,
             imageGatewayFormatOverride =
             !selectedImageProtocolDefinition &&
@@ -155,11 +163,11 @@ export function useImageGeneration(deps: UseImageGenerationDeps) {
 	              imageApiBaseUrl,
 	              imageApiHost,
 	            ));
-	          (isLconaiImageApi || /^gpt-image/i.test(imageModelName)) &&
+	          !imported&&(isLconaiImageApi || /^gpt-image/i.test(imageModelName)) &&
 	            imageRequestProtocol === `gpt-image-2-async` &&
 	            !isSuChuangGptImageApi &&
 	            (imageRequestProtocol = `openai-images`);
-          /^doubao-seedream/i.test(imageModelName) &&
+          !imported&&/^doubao-seedream/i.test(imageModelName) &&
             ((imageRequestProtocol === `ark-image-generation` &&
                 !(/ark\.cn-beijing\.volces\.com$/i.test(imageApiHost) ||
                   /\/api\/v3$/i.test(imageApiBaseUrl))) &&
@@ -168,25 +176,21 @@ export function useImageGeneration(deps: UseImageGenerationDeps) {
               (/ark\.cn-beijing\.volces\.com$/i.test(imageApiHost) ||
                 /\/api\/v3$/i.test(imageApiBaseUrl)) &&
               (imageRequestProtocol = `ark-image-generation`));
-          if (!imageModelName) {
-            showToast(`请先在设置中配置图像大模型`);
+          const imageRoute={category:'image',modelName:imageModelName,apiConfigId:imageConfig?.id,apiBaseUrl:imageApiBaseUrl,bindingId:imageModelContract.apiConfigId,...relayRunReceipt(imported),
+            scope:(imageSelection||apiBindingId||imageSourceNode?.data?.selectedApiConfigId||imageSourceNode?.data?.apiConfigId)?'node':imageModelContract.apiConfigId?'model':'default'};
+          const projectAtRun=projectIdRef.current;
+          const retryContract=JSON.stringify([imageRoute,imageRequestProtocol,selectedImageProtocolDefinition]);
+          if(execution?.assistantRetryContract&&execution.assistantRetryContract!==retryContract)return;
+          const ownRetry=execution&&!execution.assistantRetryContract?()=>{}:captureAssistantRetry({kind:'image',nodeId,projectId:projectAtRun,getProjectId:()=>projectIdRef.current,getNodes,getEdges,args:[prompt,size,modelName,apiBindingId],contract:retryContract});
+          const localProblem=(imageSelection&&!imported)||(imageSelection&&execution?.submissionId)?'missing_channel':!imageModelName?'missing_model':imageModelContract.apiConfigId&&!imageConfig?'missing_channel':!imageApiKey?'missing_key':
+            imageModelContract.protocolConfigMissing||imageModelContract.protocolCategoryMismatch||!imageRequestProtocol?'missing_protocol':null;
+          if (localProblem) {
+            const reason={missing_model:'未配置图片模型',missing_channel:'图片模型绑定的渠道不存在',missing_key:'未配置图片模型 API Key',missing_protocol:'图片请求协议缺失或不匹配'}[localProblem];
+            ownRetry(recordLocalGenerationFailure({nodeId,projectId:projectAtRun,route:{...imageRoute,localProblem},reason,setNodes,updateTasks:updateGlobalTaskList}));
+            showToast(reason);
             return;
           }
-          if (!imageApiKey) {
-            showToast(`请先在设置中配置图像大模型 API Key`);
-            return;
-          }
-          if (imageModelContract.protocolConfigMissing || imageModelContract.protocolCategoryMismatch) {
-            showToast(imageModelContract.protocolCategoryMismatch ?
-              `当前 API 渠道绑定的图片协议类别不匹配，请在模型设置中检查` :
-              `当前 API 渠道绑定的图片协议不存在，请在模型设置中重新选择`);
-            return;
-          }
-          if (!imageRequestProtocol) {
-            showToast(`模型 ${imageModelName} 尚未选择图片请求协议，请在模型设置中为此 API 渠道绑定协议`);
-            return;
-          }
-          let imageTaskId = `image-${nodeId}-${Date.now()}`;
+          let imageTaskId = `image-${nodeId}-${crypto.randomUUID()}`;
 	          (setNodes((nodes2) =>
 	              nodes2.map((node) =>
 	                node.id === nodeId ?
@@ -196,6 +200,7 @@ export function useImageGeneration(deps: UseImageGenerationDeps) {
                     ...node.data,
 	                    loading: true,
 	                    taskId: imageTaskId,
+	                    assistantFailedTaskId: undefined,
 	                    seedanceTaskId: undefined,
 	                    progress: 0,
 	                    manuallyStopped: false,
@@ -221,8 +226,9 @@ export function useImageGeneration(deps: UseImageGenerationDeps) {
                   projectId: projectIdRef.current,
                   nodeId: nodeId,
                   clientSubmissionId: execution?.submissionId,
-                  apiBaseUrl: imageApiBaseUrl,
                   apiConfigId: imageConfig?.id,
+                  apiBaseUrl: imageApiBaseUrl,
+                  ...recordedFailureRoute(imageRoute),
                   modelName: imageModelName,
                   requestProfile: {
                     requestType: imageRequestProtocol
@@ -265,6 +271,8 @@ export function useImageGeneration(deps: UseImageGenerationDeps) {
 	              });
 	            imageUrls = imageUrls.map((url) => wanjuanNormalizeReferenceMediaUrl(url, `image`)).filter(Boolean);
 	            videoUrls = videoUrls.map((url) => wanjuanNormalizeReferenceMediaUrl(url, `video`)).filter(Boolean);
+            if(imported?.route.capability==='image-image'&&!imageUrls.length)throw Error('需要参考图');
+            if(imported?.route.capability==='text-image'&&(imageUrls.length||videoUrls.length))throw Error('此模型入口不接收参考素材');
             let sanitizeText = (text) => {
                 if (!text) return ``;
                 let cleaned = text
@@ -1922,6 +1930,7 @@ ${combinedPrompt}`,
 	              return;
 	            }
 	            let safeError = safeGenerationError(error, "media");
+	            ownRetry(imageTaskId);
 	            (updateGlobalTaskList &&
 	              updateGlobalTaskList((nodes2) =>
                 nodes2.map((node) =>

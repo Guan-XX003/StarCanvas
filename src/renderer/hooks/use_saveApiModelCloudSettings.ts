@@ -4,7 +4,7 @@
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { ApiBindings, ApiConfig, ProtocolBindings, ProtocolRegistry, Ref, StoredGlobalConfig } from "../lib/app-types";
-import { WANJUAN_JIXIN_BUILTIN_TIANJI_SEEDANCE_MODELS, wanjuanMergeModelText } from "../lib/jixin-catalog";
+import { withoutManagedRelayPlaceholder } from "../lib/managed-relay";
 import { isCurrentSettingsSave } from "../lib/global-config";
 import { registerDesktopCloseParticipant } from "../lib/desktop-close";
 declare const chrome: any;
@@ -152,16 +152,27 @@ export function use_saveApiModelCloudSettings(deps: UseSaveApiModelCloudSettings
   const pendingWrites = useRef(new Set<Promise<boolean>>());
   const latest = useRef<any>(null);
   const closing = useRef(false);
+  const assistantCommit = useRef(false);
+  const uncertainCommit = useRef(false);
+  const configurationEpoch = useRef(0);
+  useLayoutEffect(()=>{configurationEpoch.current++;},[
+    apiConfigs,activeStoredGlobalConfigId,storedGlobalConfigs,modelProtocolRegistry,
+    textModels,imageModels,videoModels,audioModels,ttsMusicModel,
+    textModelApiBindings,imageModelApiBindings,videoModelApiBindings,audioModelApiBindings,
+    textModelProtocolBindings,imageModelProtocolBindings,videoModelProtocolBindings,audioModelProtocolBindings,
+    textApiConfigId,imageApiConfigId,videoApiConfigId,audioApiConfigId,
+    textApiKey,imageApiKey,videoApiKey,audioApiKey,textApiUrl,imageApiUrl,videoApiUrl,audioApiUrl,videoModelRequestProfilesText,
+  ]);
   const buildSettingsPatch = () => {
           let settingsPatch = {
             textApiUrl: textApiUrl,
-            textApiKey: textApiKey,
+            textApiKey: withoutManagedRelayPlaceholder(textApiKey),
             imageApiUrl: imageApiUrl,
-            imageApiKey: imageApiKey,
+            imageApiKey: withoutManagedRelayPlaceholder(imageApiKey),
             videoApiUrl: videoApiUrl,
-            videoApiKey: videoApiKey,
+            videoApiKey: withoutManagedRelayPlaceholder(videoApiKey),
             audioApiUrl: audioApiUrl,
-            audioApiKey: audioApiKey,
+            audioApiKey: withoutManagedRelayPlaceholder(audioApiKey),
             textModel: textModels,
             drawingModel: imageModels,
             imageCompatResolutions: imageCompatResolutions,
@@ -241,7 +252,7 @@ export function use_saveApiModelCloudSettings(deps: UseSaveApiModelCloudSettings
             syncedTianjiSeedanceConfig &&
               (settingsPatch.tianjiSeedanceConfig = {
                 ...syncedTianjiSeedanceConfig,
-                models: String(snapshot.tianjiSeedanceModel || ``).trim() || wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TIANJI_SEEDANCE_MODELS),
+                models: String(snapshot.tianjiSeedanceModel || syncedTianjiSeedanceConfig.models || ``).trim(),
               });
           } catch (error) {
             console.warn(`Auto sync Tianji config from Jixin API failed`);
@@ -261,7 +272,7 @@ export function use_saveApiModelCloudSettings(deps: UseSaveApiModelCloudSettings
     apiModelCloudSettingsSaveTimerRef.current = 0;
   };
   const saveApiModelCloudSettings = () => {
-    if (closing.current || !settingsHydratedRef.current || typeof chrome === `undefined` || !chrome.storage?.local) return;
+    if (closing.current || assistantCommit.current || uncertainCommit.current || !settingsHydratedRef.current || typeof chrome === `undefined` || !chrome.storage?.local) return;
     cancelDebounce();
     const scheduledId = setTimeout(() => {
       void trackWrite(persistSnapshot(latest.current, scheduledId)).catch(() => {
@@ -273,6 +284,7 @@ export function use_saveApiModelCloudSettings(deps: UseSaveApiModelCloudSettings
     apiModelCloudSettingsSaveTimerRef.current = scheduledId;
   };
   useEffect(() => registerDesktopCloseParticipant('settings', async () => {
+    if (assistantCommit.current || uncertainCommit.current) return {ok:false};
     if (!settingsHydratedRef.current) return { ok: true };
     if (!latest.current || typeof chrome === `undefined` || !chrome.storage?.local) return { ok: false };
     closing.current = true;
@@ -301,5 +313,41 @@ export function use_saveApiModelCloudSettings(deps: UseSaveApiModelCloudSettings
       closing.current = false;
     }
   }), []);
-  return { saveApiModelCloudSettings };
+  // In-chat configuration joins this SAME writer, not a second storage queue.
+  // Drain older snapshots; guard drift; write/read back; only then publish the
+  // exact patch to React. A lost receipt blocks autosave instead of reverting
+  // a possibly committed key with an older render's snapshot.
+  const configurationSnapshot = () => structuredClone(latest.current?.buildSettingsPatch());
+  const commitConfigurationPatch = async (expected, patch, isCurrent, publish) => {
+    const fail = code => { throw Object.assign(new Error(code), {code}); };
+    if (closing.current || assistantCommit.current || uncertainCommit.current || !settingsHydratedRef.current || !latest.current || typeof chrome === 'undefined' || !chrome.storage?.local) fail('ASSISTANT_CONFIGURATION_UNAVAILABLE');
+    const same = value => JSON.stringify(value) === JSON.stringify(expected);
+    if (!isCurrent() || !same(configurationSnapshot())) fail('ASSISTANT_CONFIGURATION_STALE');
+    assistantCommit.current = true;cancelDebounce();
+    let written = false;
+    try {
+      await Promise.allSettled([...pendingWrites.current]);
+      if (!isCurrent() || !same(configurationSnapshot())) fail('ASSISTANT_CONFIGURATION_STALE');
+      const next = structuredClone({...expected,...patch});
+      written = true;
+      await chrome.storage.local.set(next);
+      const keys = Object.keys(next);
+      const readback = typeof chrome.storage.local.getWithStatus === 'function'
+        ? await chrome.storage.local.getWithStatus(keys) : null;
+      if (readback?.reliable !== true || keys.some(key => JSON.stringify(readback.values?.[key]) !== JSON.stringify(next[key]))) fail('ASSISTANT_CONFIGURATION_OUTCOME_UNKNOWN');
+      if (!same(configurationSnapshot())) fail('ASSISTANT_CONFIGURATION_OUTCOME_UNKNOWN');
+      // Persisted changes belong to their original owner even if selection
+      // changed during the non-cancellable commit. Never roll them back blindly.
+      publish(patch);
+      for (let i=0;i<200;i++) {
+        if (JSON.stringify(configurationSnapshot()) === JSON.stringify(next)) return;
+        await new Promise(resolve=>setTimeout(resolve,10));
+      }
+      fail('ASSISTANT_CONFIGURATION_OUTCOME_UNKNOWN');
+    } catch (error) {
+      if (written) uncertainCommit.current = true;
+      throw error;
+    } finally { assistantCommit.current = false; }
+  };
+  return { saveApiModelCloudSettings, configurationSnapshot, commitConfigurationPatch, configurationRevision:()=>configurationEpoch.current };
 }

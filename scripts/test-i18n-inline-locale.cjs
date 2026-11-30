@@ -24,18 +24,20 @@ check('const x=appLanguage === "en-US" ? "Hello" : appLanguage === "zh-TW" ? "�
 check('const x=someOtherValue === "en-US" ? "Hello" : appLanguage === "zh-TW" ? "你好" : "您好";', [false,false]);
 check('const x=appLanguage === "en-US" ? "Hello" : appLanguage === "zh-TW" ? "你好 {name}" : "您好 {name}";', [false,false]);
 // Check every key, not only properties the general UI-literal scanner sees.
-const appFile = ts.createSourceFile('assistant-onboarding.tsx', fs.readFileSync(path.join(__dirname, '../src/renderer/components/assistant-onboarding.tsx'), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const expectedDictionaries = new Set(['copy','accountCopy','connectionCopy','handoffCopy']);
+const componentPaths = ['assistant-onboarding.tsx', 'model-connections-settings.tsx'];
+const statements = componentPaths.flatMap(name => ts.createSourceFile(name, fs.readFileSync(path.join(__dirname, '../src/renderer/components',name), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements);
+const expectedDictionaries = new Set(['copy','accountCopy','connectionCopy','translations']);
 const placeholders = value => [...value.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map(item => item[1]).sort();
-for (const statement of appFile.statements) {
+for (const statement of statements) {
   if (!ts.isVariableStatement(statement)) continue;
   for (const declaration of statement.declarationList.declarations) {
     const dictionaryName = declaration.name.text;
     if (!expectedDictionaries.has(dictionaryName)) continue;
     expectedDictionaries.delete(dictionaryName);
-    assert.ok(ts.isObjectLiteralExpression(declaration.initializer), dictionaryName);
+    const initializer = ts.isAsExpression(declaration.initializer) ? declaration.initializer.expression : declaration.initializer;
+    assert.ok(ts.isObjectLiteralExpression(initializer), dictionaryName);
     const locales = {};
-    for (const entry of declaration.initializer.properties) {
+    for (const entry of initializer.properties) {
       assert.ok(ts.isPropertyAssignment(entry) && ts.isObjectLiteralExpression(entry.initializer), dictionaryName);
       const lang = entry.name.text;
       locales[lang] = {};

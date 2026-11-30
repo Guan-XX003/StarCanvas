@@ -15,15 +15,13 @@
 // 非本组函数，从兄弟模块引入。
 import { normalizeVideoAspectRatioValue, snapVideoAspectRatioToSupported } from "./video-aspect-ratio";
 import {
-  WANJUAN_JIXIN_BUILTIN_TIANJI_SEEDANCE_MODELS,
   WANJUAN_JIXIN_BUILTIN_SEEDANCE_DURATIONS,
   WANJUAN_JIXIN_BUILTIN_SEEDANCE_RESOLUTIONS,
   WANJUAN_JIXIN_BUILTIN_SEEDANCE_RATIOS,
   WANJUAN_JIXIN_DEFAULT_API_URL,
-  wanjuanMergeModelText,
 } from "./jixin-catalog";
 import { WanJuanSameModelId } from "./model-id";
-import { wanjuanManagedRelayPlaceholderFor } from "./managed-relay";
+import { wanjuanManagedRelayPlaceholderFor, withoutManagedRelayPlaceholder } from "./managed-relay";
 import { WANJUAN_DEFAULT_SEEDANCE_UPLOAD_MODE } from "./upload-defaults";
 import { wanjuanClearProjectAssetBindingsFromData } from "./resource";
 import { safeGenerationError } from "./custom-task-error";
@@ -266,7 +264,7 @@ export const wanjuanTianjiSeedanceDefaults: TianjiSeedanceConfig = {
   syncSource: WANJUAN_TIANJI_SYNC_SOURCE_JIXIN,
   sassId: `1`,
   platform: `web`,
-  models: wanjuanMergeModelText(WANJUAN_JIXIN_BUILTIN_TIANJI_SEEDANCE_MODELS),
+  models: ``,
   durations: WANJUAN_JIXIN_BUILTIN_SEEDANCE_DURATIONS,
   resolutions: WANJUAN_JIXIN_BUILTIN_SEEDANCE_RESOLUTIONS,
   ratios: WANJUAN_JIXIN_BUILTIN_SEEDANCE_RATIOS,
@@ -352,14 +350,14 @@ export const wanjuanNormalizeTianjiSeedanceConfig = (config: any = {}): TianjiSe
   ...wanjuanTianjiSeedanceDefaults,
   ...(config && typeof config == `object` ? config : {}),
   baseUrl,
-  token: String(config?.token || ``).trim() || wanjuanManagedRelayPlaceholderFor({ url: baseUrl }),
+  token: String(withoutManagedRelayPlaceholder(config?.token || ``)).trim() || wanjuanManagedRelayPlaceholderFor({ url: baseUrl }),
   syncSource:
     config?.syncSource === WANJUAN_TIANJI_SYNC_SOURCE_MANUAL
       ? WANJUAN_TIANJI_SYNC_SOURCE_MANUAL
       : WANJUAN_TIANJI_SYNC_SOURCE_JIXIN,
   sassId: String(config?.sassId || `1`).trim() || `1`,
   platform: String(config?.platform || `web`).trim() || `web`,
-  models: String(config?.models || ``).trim() || wanjuanTianjiSeedanceDefaults.models,
+  models: String(config?.models || ``).trim(),
   durations: String(config?.durations || ``).trim() || wanjuanTianjiSeedanceDefaults.durations,
   resolutions: String(config?.resolutions || ``).trim() || wanjuanTianjiSeedanceDefaults.resolutions,
   ratios: String(config?.ratios || ``).trim() || wanjuanTianjiSeedanceDefaults.ratios,
@@ -1040,6 +1038,8 @@ export async function wanjuanRunTianjiSeedanceVideo(options: RunTianjiSeedanceVi
         id: taskId,
         type: `video`,
         provider: `tianji-seedance`,
+        assistantAttempt: true,
+        assistantPublicAttemptId: `video-run-${crypto.randomUUID()}`,
         apiBaseUrl: config.baseUrl,
         modelName: model,
         projectId: options.projectIdAtStart,

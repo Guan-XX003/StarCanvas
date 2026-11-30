@@ -2,6 +2,7 @@
  * runManualConfigButlerErrorQuery。自 bundle 抽出，逐字搬运、行为不变。
  */
 import type { SetAny, Toast } from "../lib/app-types";
+import {requestAssistantDiagnosis} from '../lib/assistant-task-inspection';
 
 interface UseRunManualConfigButlerErrorQueryDeps {
   configButlerErrorAssistant: any;
@@ -24,6 +25,9 @@ export function use_runManualConfigButlerErrorQuery(deps: UseRunManualConfigButl
     showToast2,
   } = deps;
   const runManualConfigButlerErrorQuery = () => {
+                  // The assistant owns the chat-contained diagnostic flow.
+                  // Older/non-desktop hosts without it retain their local UI.
+                  if(requestAssistantDiagnosis())return;
 		              let scanId = `manual-scan-${Date.now()}`;
 		              if (configButlerErrorAssistant && configButlerErrorAssistantMinimized) {
 		                setConfigButlerErrorAssistantMinimized(false);

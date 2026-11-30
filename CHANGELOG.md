@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1 - 2026-12-01
+
+- Unified the canvas failure action and task-list inspection in the assistant. Historical records are read-only; supported live-node repairs require explicit review and confirmation.
+- Added a built-in offline user guide in Settings and the assistant menu. Supported how-to questions open the relevant local chapter without a model connection.
+- Added read-only relay catalog scanning and reviewed batch import. Same-name models can coexist by connection; existing nodes and defaults are not replaced.
+- Consolidated model and connection settings. Existing configurations are retained; first-party templates and the account-managed relay are opt-in.
+- Updated the matching CLI/MCP package version; permissions and tool names are unchanged.
+
 ## 1.5.0 - 2026-11-17
 
 - Added a native desktop assistant window with free movement/resizing, optional always-on-top, show-main and return-to-canvas controls. Existing conversations and drafts remain owned by the same encrypted workspace.

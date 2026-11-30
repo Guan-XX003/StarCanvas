@@ -1,5 +1,6 @@
 import type { ApiBindings, ApiConfig, ProtocolBindings, ProtocolConfig, ProtocolRegistry } from "./app-types";
 import { resolveModelApiBindingIdHelper, resolveModelProtocolBindingHelper } from "./model-binding";
+import {resolveRelaySelection} from './relay-catalog';
 
 /** Shared by canvas controls and request builders; never infer a provider from a model label here. */
 export function resolveMediaModelContract({
@@ -12,6 +13,7 @@ export function resolveMediaModelContract({
   registry,
   apiBindingId,
   selectedApiConfigId,
+  relaySelection,
 }: {
   category: "image" | "video";
   model: string;
@@ -22,7 +24,13 @@ export function resolveMediaModelContract({
   registry?: ProtocolRegistry;
   apiBindingId?: string;
   selectedApiConfigId?: string;
+  relaySelection?: unknown;
 }) {
+  if(relaySelection){
+    const selected=resolveRelaySelection(relaySelection,apiConfigs,registry||{},[category]);
+    return {apiConfigId:selected?.config.id,apiConfig:selected?.config,protocolName:selected?.route.protocol||'',protocol:selected?.protocol,
+      protocolConfigMissing:!selected,protocolCategoryMismatch:false,relay:selected};
+  }
   // The node's explicit channel choice wins over a model's default channel.
   const apiConfigId = apiBindingId || selectedApiConfigId ||
     resolveModelApiBindingIdHelper(apiBindings, model, undefined);
@@ -42,6 +50,6 @@ export function resolveMediaModelContract({
     protocolName: protocol ? protocolName : "",
     protocol,
     protocolConfigMissing,
-    protocolCategoryMismatch,
+    protocolCategoryMismatch,relay:null,
   };
 }

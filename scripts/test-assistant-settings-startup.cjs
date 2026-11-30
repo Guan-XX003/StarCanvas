@@ -41,7 +41,11 @@ async function run(mode, savedLanguage, uiLanguage='zh-CN') {
   const settingsRef={current:false}, projectRef={current:false};
   const noEvent={addListener(){}};
   const runtime={id:'synthetic',lastError:null,getManifest:()=>({version:'synthetic'}),onMessage:noEvent};
-  const normalSettings={jixinBuiltinBaseConfigVersion:42,apiConfigs:[{id:'synthetic-manual'}],...(savedLanguage || {})};
+  const legacySettings={jixinBuiltinBaseConfigVersion:42,apiConfigs:[{id:'synthetic-manual'}]};
+  const uninitialized=['fresh','legacy','blank'].includes(mode);
+  const normalSettings=mode==='fresh'?{}:mode==='blank'?{apiConfigs:[],activeStoredGlobalConfigId:'custom-empty',videoModel:''}:
+    mode==='malformed-connections'?{apiConfigs:{unreadable:true}}:
+    {...legacySettings,...(uninitialized?{}:{modelCatalogInitializationVersion:1}),...(savedLanguage || {})};
   const local={
     get(keys,cb) {
       const deliver=fn=>mode==='users-chrome-error'?queueMicrotask(fn):fn();
@@ -71,7 +75,7 @@ async function run(mode, savedLanguage, uiLanguage='zh-CN') {
     localforageModule:{default:{getItem:async()=>null}},
     repairXSeeVeoReferenceVideoBindings:x=>x,
     setAssistantTasksAvailable:value=>taskFlags.push(value),
-    setModelConfigurationReady:value=>{if(value)assert.equal(applied[0]?.[0]?.id,'synthetic-manual','publish readiness only after model configuration setters');modelFlags.push(value);},
+    setModelConfigurationReady:value=>{if(value&&mode!=='fresh'&&mode!=='blank')assert.equal(applied[0]?.[0]?.id,'synthetic-manual','publish readiness only after model configuration setters');modelFlags.push(value);},
     setAssistantSettingsUnavailable:value=>flags.push(value),setApiConfigs:value=>applied.push(value),setAppLanguage:value=>languages.push(value),setUsers:value=>usersApplied.push(value),showToast2:value=>toasts.push(value),
   },{get:(target,key)=>Object.hasOwn(target,key)?target[key]:()=>{}});
   const oldError=console.error, logs=[];console.error=(...args)=>logs.push(args);
@@ -82,7 +86,11 @@ async function run(mode, savedLanguage, uiLanguage='zh-CN') {
       assert.equal(projectRef.current,true,'project metadata can finish first');assert.equal(settingsRef.current,false);assert.deepEqual(modelFlags,[]);assert.equal(applied.length,0);
       assert.equal(pendingSettings.length,1);pendingSettings[0]({values:normalSettings,reliable:true});await new Promise(resolve=>setImmediate(resolve));
     }
-    if (['healthy','delayed-settings','task-malformed','users-fallback','users-malformed','users-chrome-error','users-empty'].includes(mode)) {
+    if (uninitialized) {
+      assert.deepEqual(modelFlags,[true]);
+      assert.deepEqual(writes,[{modelCatalogInitializationVersion:1}],'no provider, model, preset or agent defaults are injected');
+      assert.deepEqual(applied,mode==='legacy'?[[{id:'synthetic-manual'}]]:mode==='blank'?[[]]:[]);
+    } else if (['healthy','delayed-settings','task-malformed','users-fallback','users-malformed','users-chrome-error','users-empty'].includes(mode)) {
       assert.deepEqual(modelFlags,[true]);
       assert.equal(settingsRef.current,true,'reliable settings enable normal hydration');
       assert.deepEqual(flags,[false]);assert.equal(applied[0][0].id,'synthetic-manual');
@@ -106,4 +114,4 @@ async function run(mode, savedLanguage, uiLanguage='zh-CN') {
     }
   } finally {console.error=oldError;cleanup?.();delete global.chrome;delete global.localStorage;if(oldRuntime===undefined)delete global.wanjuanI18nRuntime;else global.wanjuanI18nRuntime=oldRuntime;}
 }
-(async()=>{for(const mode of ['fallback','missing','chrome-error','healthy','delayed-settings','task-malformed','users-fallback','users-malformed','users-chrome-error','users-empty'])await run(mode);for(const language of ['zh-TW','en-US'])await run('users-fallback',undefined,language);for(const saved of [{appLanguage:'en'},{appLanguage:'zh-HK'},{uiLanguage:'zh-hans'},{appLanguage:'future-locale'}])await run('healthy',saved);console.log('PASS_ASSISTANT_SETTINGS_STARTUP_PROTECTION')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{for(const mode of ['fallback','missing','chrome-error','malformed-connections','fresh','legacy','blank','healthy','delayed-settings','task-malformed','users-fallback','users-malformed','users-chrome-error','users-empty'])await run(mode);for(const language of ['zh-TW','en-US'])await run('users-fallback',undefined,language);for(const saved of [{appLanguage:'en'},{appLanguage:'zh-HK'},{uiLanguage:'zh-hans'},{appLanguage:'future-locale'}])await run('healthy',saved);console.log('PASS_ASSISTANT_SETTINGS_STARTUP_PROTECTION')})().catch(e=>{console.error(e);process.exitCode=1});

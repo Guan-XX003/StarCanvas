@@ -2,11 +2,16 @@ export const WANJUAN_MANAGED_RELAY_PLACEHOLDER = `__WANJUAN_MANAGED_RELAY__`;
 export const WANJUAN_MANAGED_RELAY_API_URL = `https://jixing.guancn.uk`;
 export const WANJUAN_MANAGED_RELAY_CONFIG_ID = `jixin-default`;
 
+export function withoutManagedRelayPlaceholder<T>(value: T): T | string {
+  return typeof value === 'string' && value.includes(WANJUAN_MANAGED_RELAY_PLACEHOLDER) ? '' : value;
+}
+
 export type ManagedRelayRuntimeState = {
   status?: string;
   managed?: boolean;
   keyMasked?: string;
   keyVersion?: string;
+  optedIn?: boolean;
 };
 
 /** Serial refreshes with a capped delay. The owner rechecks identity before each read. */
@@ -51,7 +56,7 @@ export function getManagedRelayRuntimeState() {
 }
 
 export function getManagedRelayRuntimeVersion() {
-  return `${relayState?.status || ``}:${relayState?.managed === true}:${relayState?.keyVersion || ``}`;
+  return `${relayState?.status || ``}:${relayState?.managed === true}:${relayState?.optedIn === true}:${relayState?.keyVersion || ``}`;
 }
 
 export function subscribeManagedRelayRuntime(listener: () => void) {
@@ -60,7 +65,7 @@ export function subscribeManagedRelayRuntime(listener: () => void) {
 }
 
 export function wanjuanManagedRelayAvailable() {
-  return relayState?.status === `active` && relayState?.managed === true;
+  return relayState?.status === `active` && relayState?.managed === true && relayState?.optedIn === true;
 }
 
 export function wanjuanIsManagedRelayUrl(value: unknown) {
@@ -83,8 +88,14 @@ export function wanjuanIsManagedRelayUrl(value: unknown) {
  */
 export function wanjuanManagedRelayPlaceholderFor(config: any = {}) {
   if (!wanjuanManagedRelayAvailable()) return ``;
-  if (!wanjuanIsManagedRelayUrl(config?.url || config?.baseUrl || WANJUAN_MANAGED_RELAY_API_URL)) return ``;
+  if (!wanjuanIsManagedRelayUrl(config?.url || config?.baseUrl)) return ``;
   return WANJUAN_MANAGED_RELAY_PLACEHOLDER;
+}
+
+/** A bound connection owns both its endpoint and credential. Never use a
+ * different connection's default key when the selected row has no key. */
+export function wanjuanBoundConnectionKey(config: {url?: string; key?: string}) {
+  return String(withoutManagedRelayPlaceholder(config.key || '')).trim() || wanjuanManagedRelayPlaceholderFor(config);
 }
 
 /**

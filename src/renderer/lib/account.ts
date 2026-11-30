@@ -92,6 +92,7 @@ export type AccountState = {
     keyMasked?: string;
     keyVersion?: string;
   } | null;
+  managedRelayOptedIn?: boolean;
   featureFlags: {
     passwordAuth?: boolean;
     passwordRegistration?: boolean;
@@ -176,7 +177,9 @@ function patchState(next: Partial<AccountState>) {
   const updated = { ...state, ...next };
   if (accountIdentityScopeKey(updated) !== previousIdentity) accountStateEpoch += 1;
   state = updated;
-  setManagedRelayRuntimeState(state.relay);
+  setManagedRelayRuntimeState(state.authenticated && state.relay
+    ? { ...state.relay, optedIn: state.managedRelayOptedIn === true }
+    : null);
   syncManagedProvisioning();
   emit();
   return state;
@@ -232,6 +235,17 @@ function applyDesktopState(result: any, extra: Partial<AccountState> = {}) {
     clearEnterpriseConfigOverlay();
   }
   return next;
+}
+
+export async function changeManagedRelayOptIn(enabled: boolean, expectedAccountId: string) {
+  const accountId = String(state.user?.id || "");
+  const scope = accountRequestScope();
+  if (!state.authenticated || !accountId || accountId !== expectedAccountId || typeof desktop().accountRelayOptIn !== "function") return false;
+  try {
+    const result = await desktop().accountRelayOptIn({ enabled, accountId });
+    if (!result?.ok || accountRequestScope() !== scope) return false;
+    return patchState({ managedRelayOptedIn: result.managedRelayOptedIn === true }).managedRelayOptedIn === enabled;
+  } catch { return false; }
 }
 
 function applyDesktopError(result: any, fallback: string) {

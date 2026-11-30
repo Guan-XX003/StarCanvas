@@ -5,9 +5,9 @@ const fs = require("fs");
 const http = require("http");
 const os = require("os");
 const path = require("path");
+const { createCandidateLaunchPlan } = require("./candidate-launch-plan.cjs");
 
 const projectRoot = path.resolve(__dirname, "..");
-const electronPath = require("electron");
 const userDataPath = fs.mkdtempSync(path.join(os.tmpdir(), "wanjuan-global-config-"));
 const port = Number(process.env.WANJUAN_CONFIG_TEST_PORT || 9461);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -135,15 +135,11 @@ const historicalVideoTask = {
 };
 
 async function run() {
-  const child = spawn(electronPath, [projectRoot, `--remote-debugging-port=${port}`], {
+  const plan = createCandidateLaunchPlan({ projectRoot, env: { ...process.env, STARCANVAS_CANDIDATE_APP: projectRoot, STARCANVAS_CANDIDATE_USER_DATA: userDataPath } });
+  const child = spawn(plan.command, [...plan.args, "--remote-debugging-address=127.0.0.1", `--remote-debugging-port=${port}`], {
     cwd: projectRoot,
     stdio: ["ignore", "ignore", "pipe"],
-    env: {
-      ...process.env,
-      WANJUAN_TEST_USER_DATA_PATH: userDataPath,
-      WANJUAN_ALLOW_RANDOM_PORT: "1",
-      WANJUAN_DISABLE_UPDATE_CHECK: "1",
-    },
+    env: plan.env,
   });
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
@@ -240,17 +236,22 @@ async function run() {
     await assertActiveConfig("custom-preset", "custom-api", customConfig);
 
     await evaluate(`(() => {
-      const button = [...document.querySelectorAll('button')].find((item) => item.textContent.replace(/\\s+/g, ' ').trim().endsWith('设置'));
+      const button = [...document.querySelectorAll('.wanjuan-app-nav-tab')].find((item) => item.textContent.replace(/\\s+/g, ' ').trim().startsWith('设置'));
       button?.click();
       return !!button;
     })()`);
-    await waitFor(`[...document.querySelectorAll('button')].some((item) => item.textContent.includes('API 配置'))`, "settings API tab");
-    await evaluate(`(() => {
-      const button = [...document.querySelectorAll('button')].find((item) => item.textContent.includes('API 配置'));
-      button?.click();
-      return !!button;
-    })()`);
-    await waitFor(`!!document.querySelector('.wanjuan-stored-global-config-apply')`, "global config controls");
+    const openProfiles = async () => {
+      await evaluate(`(() => {
+        const btn = [...document.querySelectorAll('button')].find(item => item.textContent.includes('模型与连接') && item.closest('.wanjuan-settings-sidebar'));
+        btn?.click();
+        return !!btn;
+      })()`);
+      await waitFor(`!!document.querySelector('[data-wanjuan-model-connections]')`, "model connections");
+      await evaluate(`[...document.querySelectorAll('[data-wanjuan-model-connections] button')].find(item => item.textContent.trim() === '高级设置')?.click() || true`);
+      await waitFor(`!!document.querySelector('dialog[open] .wanjuan-stored-global-config-apply')`, "configuration profiles drawer");
+    };
+    const closeProfiles = () => evaluate(`document.querySelector('.wj-model-connections-dialog[open]')?.close() || true`);
+    await openProfiles();
 
     await selectConfig("builtin-jixin-base");
     await sleep(700);
@@ -272,6 +273,7 @@ async function run() {
     await applySelectedConfig();
     await sleep(1000);
     await assertActiveConfig("builtin-jixin-base", "jixin-default", jixinConfig);
+    await closeProfiles();
 
     await evaluate(`(() => {
       globalThis.__wanjuanOriginalFetch = globalThis.fetch;
@@ -306,6 +308,7 @@ async function run() {
       return true;
     })()`);
 
+    await openProfiles();
     await selectConfig("custom-preset");
     await applySelectedConfig();
     await sleep(1200);
@@ -327,40 +330,14 @@ async function run() {
     await assertActiveConfig("custom-preset", "custom-api", customConfig);
 
     await evaluate(`(() => {
-      const settingsButton = [...document.querySelectorAll('button')].find((item) => item.textContent.replace(/\s+/g, ' ').trim().endsWith('设置'));
+      const settingsButton = [...document.querySelectorAll('.wanjuan-app-nav-tab')].find((item) => item.textContent.replace(/\s+/g, ' ').trim().startsWith('设置'));
       settingsButton?.click();
       return !!settingsButton;
     })()`);
-    await waitFor(`[...document.querySelectorAll('button')].some((item) => item.textContent.includes('API 配置'))`, "settings API tab after restart");
-    await evaluate(`(() => {
-      const button = [...document.querySelectorAll('button')].find((item) => item.textContent.includes('API 配置'));
-      button?.click();
-      return !!button;
-    })()`);
-    await waitFor(`[...document.querySelectorAll('button')].some((item) => item.textContent.includes('恢复默认配置'))`, "restore Jixin control");
-    await evaluate(`(() => {
-      window.confirm = () => true;
-      const button = [...document.querySelectorAll('button')].find((item) => item.textContent.includes('恢复默认配置'));
-      button?.click();
-      return !!button;
-    })()`);
-    await sleep(1000);
-    const resetSnapshot = await readStorage(["activeStoredGlobalConfigId", "storedGlobalConfigs", "apiConfigs"]);
-    if (!resetSnapshot.storedGlobalConfigs?.some((config) => config.id === "custom-preset")) {
-      throw new Error(`Jixin reset deleted the custom preset: ${JSON.stringify(resetSnapshot.storedGlobalConfigs)}`);
-    }
-    if (!resetSnapshot.storedGlobalConfigs?.some((config) => config.id === "builtin-jixin-base")) {
-      throw new Error(`Jixin reset did not preserve the built-in preset: ${JSON.stringify(resetSnapshot.storedGlobalConfigs)}`);
-    }
-    if (resetSnapshot.activeStoredGlobalConfigId !== "builtin-jixin-base") {
-      throw new Error(`Jixin reset did not activate the built-in preset: ${JSON.stringify(resetSnapshot)}`);
-    }
-    const resetApiIds = new Set((resetSnapshot.apiConfigs || []).map((config) => config?.id));
-    for (const requiredId of ["jixin-default", "custom-api", "utility-api", "backup-api"]) {
-      if (!resetApiIds.has(requiredId)) {
-        throw new Error(`Jixin reset deleted API config ${requiredId}: ${JSON.stringify(resetSnapshot.apiConfigs)}`);
-      }
-    }
+    await openProfiles();
+    const hasLegacyReset = await evaluate(`[...document.querySelectorAll('[data-wanjuan-model-connections] button')].some(item => item.textContent.includes('恢复默认配置'))`);
+    if (hasLegacyReset) throw new Error("Destructive Jixin reset is still shown");
+    await closeProfiles();
 
     const preservedParameterKeys = [
       "imageCompatResolutions",
@@ -398,17 +375,11 @@ async function run() {
     await sleep(1500);
     const parametersBeforeEmptyMode = await readStorage(preservedParameterKeys);
     await evaluate(`(() => {
-      const settingsButton = [...document.querySelectorAll('button')].find((item) => item.textContent.replace(/\s+/g, ' ').trim().endsWith('设置'));
+      const settingsButton = [...document.querySelectorAll('.wanjuan-app-nav-tab')].find((item) => item.textContent.replace(/\s+/g, ' ').trim().startsWith('设置'));
       settingsButton?.click();
       return !!settingsButton;
     })()`);
-    await waitFor(`[...document.querySelectorAll('button')].some((item) => item.textContent.includes('API 配置'))`, "settings API tab before custom empty mode");
-    await evaluate(`(() => {
-      const button = [...document.querySelectorAll('button')].find((item) => item.textContent.includes('API 配置'));
-      button?.click();
-      return !!button;
-    })()`);
-    await waitFor(`!!document.querySelector('.wanjuan-stored-global-config-apply')`, "custom empty mode control");
+    await openProfiles();
     await evaluate(`window.confirm = () => true`);
     await evaluate(`document.querySelector('.wanjuan-custom-empty-config-button')?.click() || true`);
     await sleep(1200);
@@ -508,7 +479,7 @@ async function run() {
       "historical async tasks retain their original poll URL and credentials",
       "rapid consecutive switches keep the last applied config",
       "custom config survives autosave and restart without mixing",
-      "restoring Jixin keeps user-created global presets",
+      "legacy destructive Jixin reset is absent from the connections screen",
       "custom empty mode clears API/model identity while preserving presets and model parameters",
       "custom empty mode survives restart without reseeding Jixin",
     ] }, null, 2));

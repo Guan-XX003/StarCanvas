@@ -38,6 +38,39 @@ Module._load = load;
 require.extensions['.ts'] = oldTs;
 require.extensions['.tsx'] = oldTsx;
 const gate = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve }; };
+test('chat configuration commits through the existing writer and publishes only after reliable readback',async t=>{
+ const f=fixture(t),old=f.render(),expected=old.configurationSnapshot(),next=[...expected.apiConfigs,{id:'chat',name:'Chat',url:'https://api.example.com',key:'SYNTHETIC_CHAT_KEY'}];
+ let published=false;
+ await old.commitConfigurationPatch(expected,{apiConfigs:next},()=>true,patch=>{assert.equal(f.writes.length,1);published=true;f.render({apiConfigs:patch.apiConfigs});});
+ assert(published);assert.equal(f.writes[0].apiConfigs[1].id,'chat');assert.equal((await f.prepare()).ok,true);
+});
+test('chat configuration drains an already committing autosave before its acknowledged write',async t=>{
+ const f=fixture(t),first=gate();let calls=0;
+ global.chrome.storage.local.set=async patch=>{if(++calls===1)await first.promise;f.writes.push(structuredClone(patch));};
+ const writer=f.render();writer.saveApiModelCloudSettings();f.runTimer();await until(()=>calls===1);
+ const expected=writer.configurationSnapshot(),next=[{id:'chat',key:'SYNTHETIC_CHAT'}];
+ const p=writer.commitConfigurationPatch(expected,{apiConfigs:next},()=>true,patch=>f.render({apiConfigs:patch.apiConfigs}));
+ await tick();assert.equal(calls,1);first.resolve();await p;assert.equal(calls,2);assert.equal(f.writes.at(-1).apiConfigs[0].id,'chat');
+});
+test('chat configuration refuses a stale snapshot or changed session before storage',async t=>{
+ const f=fixture(t),writer=f.render(),expected=writer.configurationSnapshot();f.render({textModels:'changed'});
+ await assert.rejects(writer.commitConfigurationPatch(expected,{apiConfigs:[]},()=>true,()=>{}),{code:'ASSISTANT_CONFIGURATION_STALE'});
+ await assert.rejects(f.render().commitConfigurationPatch(f.render().configurationSnapshot(),{},()=>false,()=>{}),{code:'ASSISTANT_CONFIGURATION_STALE'});
+ assert.equal(f.writes.length,0);
+});
+test('unreliable chat commit blocks stale autosave and does not claim normal-close success',async t=>{
+ const f=fixture(t),writer=f.render(),expected=writer.configurationSnapshot();let published=false;
+ global.chrome.storage.local.getWithStatus=async()=>({values:{},reliable:false});
+ await assert.rejects(writer.commitConfigurationPatch(expected,{apiConfigs:[]},()=>true,()=>{published=true}),{code:'ASSISTANT_CONFIGURATION_OUTCOME_UNKNOWN'});
+ assert.equal(published,false);writer.saveApiModelCloudSettings();assert.equal(f.timers.size,0);assert.equal((await f.prepare()).ok,false);
+ await assert.rejects(writer.commitConfigurationPatch(expected,{},()=>true,()=>{}),{code:'ASSISTANT_CONFIGURATION_UNAVAILABLE'});
+});
+test('a manual edit during a chat write is not overwritten or acknowledged as the reviewed state',async t=>{
+ const f=fixture(t),writer=f.render(),expected=writer.configurationSnapshot();let published=false;
+ global.chrome.storage.local.set=async patch=>{f.writes.push(structuredClone(patch));f.render({textModels:'MANUAL_DURING_COMMIT'});};
+ await assert.rejects(writer.commitConfigurationPatch(expected,{apiConfigs:[]},()=>true,()=>{published=true}),{code:'ASSISTANT_CONFIGURATION_OUTCOME_UNKNOWN'});
+ assert.equal(published,false);assert.equal(f.deps.textModels,'MANUAL_DURING_COMMIT');assert.equal((await f.prepare()).ok,false);
+});
 const tick = () => new Promise(r => setImmediate(r));
 const until = async fn => { for (let n = 0; n < 30; n++) { if (fn()) return; await tick(); } assert.fail('local save did not reach expected state'); };
 function fixture(t, overrides = {}) {

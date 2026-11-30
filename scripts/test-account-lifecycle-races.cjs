@@ -291,6 +291,7 @@ async function run() {
   assert.equal(service.readAccountState().user, null);
 
   await service.loginAccount({ identifier: "a@example.test", code: "123456" });
+  service.setManagedRelayOptIn({ enabled: true, accountId: identities.a.user.id });
   holdDecryption = deferred();
   const staleCredential = service.prepareManagedRelayRequest("https://jixing.guancn.uk/v1/models", {
     Authorization: "Bearer __WANJUAN_MANAGED_RELAY__",

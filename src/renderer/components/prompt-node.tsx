@@ -74,6 +74,7 @@ export const WanJuanPromptNode = reactMemo(({
       apiBindings: data.imageModelApiBindings, protocolBindings: data.imageModelProtocolBindings,
       registry: data.modelProtocolRegistry,
       selectedApiConfigId: data.selectedApiConfigId || data.apiConfigId,
+      relaySelection:data.relaySelection,
     });
     const fixedImageSize = String(selectedImageProtocol?.parameterAdapter?.fixedImageSize || ``);
     const displayedImageSize = fixedImageSize || imageSize;

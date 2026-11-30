@@ -214,7 +214,7 @@ function proxyHttpRequestViaElectronNet(url, options = {}) {
       req = net.request({
         method,
         url,
-        useSessionCookies: true,
+        useSessionCookies: !options.strictRelay,
         redirect: "manual" // 手动处理重定向，逐跳重校验目标，防 SSRF（否则默认 follow 可被 302 跳到内网）
       });
       for (const [key, value] of Object.entries(headers)) {
@@ -224,6 +224,7 @@ function proxyHttpRequestViaElectronNet(url, options = {}) {
 
       let redirectHops = 0;
       req.on("redirect", (_statusCode, _redirectMethod, redirectUrl) => {
+        if(options.strictRelay){stopTransport(new Error("Relay redirect blocked"));return;}
         redirectHops += 1;
         if (redirectHops > 5) {
           if (req) req.abort();
@@ -252,7 +253,10 @@ function proxyHttpRequestViaElectronNet(url, options = {}) {
             streamSize+=bytes.length;
             if(streamSize>8*1024*1024){stopTransport(new Error('Streaming response exceeded limit'));return;}
             try{for(let offset=0;offset<bytes.length;offset+=65536)options.onChunk(bytes.subarray(offset,offset+65536));}catch(error){stopTransport(error);}
-          }else chunks.push(bytes);
+          }else{
+            if(options.strictRelay&&(streamSize+=bytes.length)>options.maxResponseBytes){stopTransport(new Error("Relay response too large"));return;}
+            chunks.push(bytes);
+          }
         });
         res.on("end", () => {
           finish(null, {
@@ -393,6 +397,7 @@ function proxyHttpRequestViaNode(url, options = {}) {
 }
 
 async function proxyHttpRequest(url, options = {}) {
+  if(options.strictRelay)return proxyHttpRequestViaElectronNet(url,options);
   try {
     return await proxyHttpRequestViaElectronNet(url, options);
   } catch (error) {

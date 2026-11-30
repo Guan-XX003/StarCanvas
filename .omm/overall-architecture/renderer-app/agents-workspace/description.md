@@ -175,3 +175,67 @@ compact chat, native move/resize, optional pin, show-main and return-to-canvas.
 Role editor focus handling uses the element's ownerDocument in either surface.
 The launcher/workbench placeholder focuses the same window rather than opening
 another. Closing a presentation neither cancels nor replays a model request.
+
+November 17 in-chat action correction (source candidate, not yet released):
+The old service-setup handoff is no longer the default assistant route.
+Natural configuration requests enter useAssistantConfigurationChat; isolated
+Harness analysis proposes a bounded multi-model configuration, asks follow-up
+questions and optionally reads public docs only after separate consent. The
+same chat holds a private credential field/existing-channel selector and an
+opaque review ticket. Model replies cannot save, navigate or self-approve.
+assistant-configuration validates original and normalized protocols, then the
+trusted review button commits through use_saveApiModelCloudSettings's existing
+writer. It drains older saves, guards current state/selection, verifies reliable
+readback, publishes normal model/channel/protocol/global-preset state and offers
+conflict-checked undo. Unknown outcomes block duplicate writes and stale autosave.
+No key enters model context/history/project/diagnostic metadata; common credential
+patterns are rejected before new composer drafts are persisted (best effort).
+The previous manual settings and Config Butler remain compatible views, not new
+independent data stores. Specific provider generation remains unverified by field
+validation. Jimeng is configured with its actual supplied video protocol, never
+a model-name guess or a silent change to the separate Tianji account service.
+
+Natural failure inquiries and the assistant's diagnosis entry open local scoped
+task inspection inside this same chat. Configuration-reference issues are a
+separate local check, never asserted as the cause of a task failure. Selection
+and draft fences on explicit model analysis remain in place; no automatic retry.
+Natural canvas requests enter the existing shared operation planner/review and
+safe undo.
+This is not arbitrary code, unrestricted file access or every specialized node
+parameter: prompt/model/parameter edits still use the enumerated canvas contract.
+
+Canvas node failure handoff is a separate renderer-only in-chat entry. The
+mounted node hands off the exact failure ID, not its error body or the latest
+task for that node. AppRoot's task owner checks the original node and project;
+the diagnostic projection reuses the local task status/error classification
+and folds in locally verified connection/binding evidence. New attempts stay
+distinct even when node, model and prompt are identical. The card does not call
+the model, share additional content, open Settings, or grant CLI/MCP authority.
+The owner-scoped, volatile review reuses the model settings writer: preview
+shows shared-channel versus model-default impact, confirmation fences node
+incarnation/project/conversation and configuration revision, then reliably
+reads back the write. Undo is guarded by the post-write snapshot and revision.
+The local password input is cleared on preview or card replacement.
+
+Repair/save never launches generation. A separate retry review exposes the
+original task label and possible charge. Supported standalone interactive
+text/image/video requests retain guarded arguments in memory only; changed
+inputs/configuration, newer node attempts, prior sessions, uploads and
+specialized handlers without replay evidence do not get automatic replacement.
+
+The canvas toolbar presents the existing assistant launcher beside
+notifications by default; prior customized positions remain floating. The
+legacy Config Butler error toolbar and overlay are no longer mounted. The
+global task drawer dispatches the selected exact failed record to the same
+chat diagnosis card in read-only mode, without a latest-task fallback or any
+repair/retry authority. The bundled guide is accessible from Settings Help or
+the assistant menu without a provider account. Explicit how-to questions can
+show a local chapter excerpt and deep link without an inference request.
+
+Relay catalog import is a chat-local configuration workflow, not an operation
+exposed to external agents. The reviewed base and key are used only in the
+catalog transport; local OpenAPI and explicitly authorized public/document
+analysis provide protocol evidence, never write authority. Catalog scans retain
+exact IDs across pages. Unknown routes stay out of the canvas list. One
+expiring, session/epoch-scoped review uses the existing settings writer and
+readback/undo path for the additive channel update.

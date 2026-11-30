@@ -5,7 +5,6 @@ declare const chrome: any;
 
 export function WanJuanSettingsApiConfigSection({
   apiConfigs,
-  resetJixinDefaultConfiguration,
   setApiConfigs,
 }: any) {
   const updateApiConfig = (id, patch) => setApiConfigs((current) =>
@@ -32,13 +31,7 @@ export function WanJuanSettingsApiConfigSection({
                                       }),
                                     ],
                                   }),
-                                  jsx(`button`, {
-                                    type: `button`,
-                                    onClick: resetJixinDefaultConfiguration,
-                                    className: `shrink-0 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] font-semibold text-red-200 hover:bg-red-500/15 hover:border-red-400/45 hover:text-red-100 transition-colors wanjuan-settings-reset-api-button`,
-                                    title: `清除当前 API 与模型配置，恢复极鑫默认基础配置`,
-                                    children: `恢复默认配置`,
-                                  }),
+
                                 ],
                               }),
                               jsxs(`div`, {

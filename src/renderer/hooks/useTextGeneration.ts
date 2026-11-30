@@ -5,9 +5,15 @@
 import { useCallback } from "react";
 import type { ApiBindings, ApiConfig, ProtocolBindings, ProtocolRegistry, Ref, SetAny, SetState, Toast, WjEdge, WjNode } from "../lib/app-types";
 import { resolveModelApiBindingIdHelper, resolveModelProtocolBindingHelper } from "../lib/model-binding";
+import { wanjuanBoundConnectionKey } from "../lib/managed-relay";
 import { mediaUrlToDataUrl, wanjuanCollectNodeReferenceMedia, wanjuanNodeTextValue, wanjuanNormalizeReferenceMediaUrl } from "../lib/reference-media";
 import { serializeErrorPreview } from "../lib/log-utils";
 import { safeGenerationError } from "../lib/custom-task-error";
+import { recordedFailureRoute,recordLocalGenerationFailure } from "../lib/assistant-node-diagnosis";
+import { captureAssistantRetry } from "../lib/assistant-node-retry";
+import {resolveRelaySelection} from '../lib/relay-catalog';
+import {relayFetchFor} from '../lib/relay-network';
+import {relayRunReceipt} from '../lib/relay-verification';
 import { WANJUAN_DEFAULT_SEEDANCE_UPLOAD_MODE } from "../lib/upload-defaults";
 import { wanjuanResourceKind, wanjuanResourceMediaUrl } from "../lib/resource";
 
@@ -62,24 +68,28 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
     tosConfig,
   } = deps;
   const generateText = useCallback(
-      async (nodeId, prompt, isRegenerate = false, extraOptions) => {
+      async (nodeId, prompt, isRegenerate = false, extraOptions, execution?:{assistantRetryContract?:string}) => {
+          const nodeRelay=getNodes().find(node=>node.id===nodeId)?.data?.relaySelection;
+          const imported=nodeRelay&&resolveRelaySelection(nodeRelay,apiConfigs,modelProtocolRegistry,['text']);
+          if(nodeRelay&&!imported){showToast('模型渠道不可用，请重新选择。');return;}
+          const fetch=relayFetchFor(imported?.config,imported?.protocol);
           let dailyLimitKey = `daily-limit-${new Date().toISOString().split(`T`)[0]}`,
             dailyUsageCount = parseInt(localStorage.getItem(dailyLimitKey) || `0`);
           let generatedText = ``, updateGlobalTaskList = updateTaskList,
             textModelName = (
-              extraOptions ||
+              imported?.route.model || extraOptions ||
               textModel.split(`
 `)[0]
             ).trim(),
             normalizedTextModelName = String(textModelName || ``).trim(),
             selectedTextApiConfigId =
-            resolveModelApiBindingIdHelper(textModelApiBindings, textModelName, ``) ||
+            imported?.config.id||resolveModelApiBindingIdHelper(textModelApiBindings, textModelName, ``) ||
             ``,
             textConfig = apiConfigs.find(
               (config) => config.id === selectedTextApiConfigId,
             ),
-            textApiUrl = textConfig?.url || propTextApiUrl,
-            textApiKey = textConfig?.key || propTextApiKey,
+            textApiUrl = textConfig ? (textConfig.url || ``) : propTextApiUrl,
+            textApiKey = textConfig ? wanjuanBoundConnectionKey(textConfig) : propTextApiKey,
             textApiBaseUrl = textApiUrl.replace(/\/$/, ``),
             textApiHost = (() => {
               try {
@@ -93,7 +103,7 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
               textModelName,
               textModelProtocolBindings?.[textModelName],
             ),
-            textProtocolDefinition = modelProtocolRegistry?.[textProtocolBindingName],
+            textProtocolDefinition = imported?.protocol||modelProtocolRegistry?.[textProtocolBindingName],
             inferTextRequestProtocol = (modelCandidateA, modelCandidateB, modelCandidateC, modelCandidateD, apiUrl) => {
               let modelIdentifier = [modelCandidateA, modelCandidateB, modelCandidateC, modelCandidateD]
                 .filter(Boolean)
@@ -109,7 +119,7 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
             textConfig?.protocolFormat && textConfig.protocolFormat !== `auto`
               ? textConfig.protocolFormat
               : null,
-            forceVectorengineGeminiNative =
+            forceVectorengineGeminiNative = !imported&&
             /(?:^|\.)api\.vectorengine\.ai$/i.test(String(textApiHost || ``)) &&
             /gemini/i.test(String(textModelName || ``)),
             textRequestProtocol =
@@ -124,11 +134,19 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
               textProtocolDefinition?.submitPath,
               textApiHost,
             ));
-          if (!textApiKey) {
-            showToast(`请先在设置中配置文本大模型 API Key`);
+          const textRoute={category:'text' as const,modelName:textModelName,apiConfigId:textConfig?.id,apiBaseUrl:textApiBaseUrl,bindingId:selectedTextApiConfigId,scope:imported?'node' as const:selectedTextApiConfigId?'model' as const:'default' as const,...relayRunReceipt(imported||null)};
+          const projectAtRun=projectIdRef.current;
+          const retryContract=JSON.stringify([textRoute,textRequestProtocol,textProtocolDefinition]);
+          if(execution?.assistantRetryContract&&execution.assistantRetryContract!==retryContract)return;
+          const ownRetry=isRegenerate?()=>{}:captureAssistantRetry({kind:'text',nodeId,projectId:projectAtRun,getProjectId:()=>projectIdRef.current,getNodes,getEdges,args:[prompt,isRegenerate,extraOptions],contract:retryContract});
+          if ((selectedTextApiConfigId&&!textConfig)||!textApiKey) {
+            const localProblem=selectedTextApiConfigId&&!textConfig?'missing_channel':'missing_key';
+            const reason=localProblem==='missing_channel'?'文本模型绑定的渠道不存在':'未配置文本模型 API Key';
+            ownRetry(recordLocalGenerationFailure({nodeId,projectId:projectAtRun,route:{...textRoute,localProblem},reason,setNodes,updateTasks:updateGlobalTaskList}));
+            showToast(reason);
             return;
           }
-          let textTaskId = `text-${nodeId}-${Date.now()}`;
+          let textTaskId = `text-${nodeId}-${crypto.randomUUID()}`;
           (setNodes((nodes2) =>
               nodes2.map((node) =>
                 node.id === nodeId ?
@@ -138,6 +156,7 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
                     ...node.data,
                     loading: true,
                     taskId: textTaskId,
+                    assistantFailedTaskId: undefined,
                     seedanceTaskId: undefined,
                     manuallyStopped: false,
                     errorMessage: undefined,
@@ -154,6 +173,8 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
                 type: `text`,
                 projectId: projectIdRef.current,
                 nodeId: nodeId,
+                ...recordedFailureRoute(textRoute),
+                modelName: textModelName,
                 status: `running`,
                 progress: 0,
                 createdAt: Date.now(),
@@ -217,7 +238,7 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
               forceGeminiMultimodal =
               (imageUrls.length > 0 || videoUrls.length > 0) &&
               (textRequestProtocol === `gemini-generate-content` ||
-                /generatecontent/i.test(geminiRoutingHint)),
+                !imported&&/generatecontent/i.test(geminiRoutingHint)),
               isReasoningModel =
               lowerModelName.includes(`deepseek`) ||
               lowerModelName.includes(`o1-mini`) ||
@@ -1037,6 +1058,7 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
               return;
             }
             let safeError = safeGenerationError(error, "media");
+            ownRetry(textTaskId);
             (updateGlobalTaskList &&
               updateGlobalTaskList((taskList) =>
                 taskList.map((task) =>
@@ -1053,13 +1075,14 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
               showToast(safeError),
               setNodes((nodes2) =>
                 nodes2.map((node) =>
-                  node.id === nodeId ?
+                  node.id === nodeId && node.data?.taskId === textTaskId ?
                   {
                     ...node,
                     data: {
                       ...node.data,
                       loading: false,
-                      errorMessage: safeError
+                      errorMessage: safeError,
+                      assistantFailedTaskId: textTaskId,
                     },
                   } :
                   node,
@@ -1068,7 +1091,7 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
           } finally {
             (setNodes((nodes2) =>
                 nodes2.map((node) =>
-                  node.id === nodeId ? {
+                  node.id === nodeId && node.data?.taskId===textTaskId ? {
                     ...node,
                     data: {
                       ...node.data,

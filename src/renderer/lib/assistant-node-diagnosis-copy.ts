@@ -1,0 +1,48 @@
+export function nodeDiagnosisCopy(language:string){
+  if(language==='en-US')return {
+    ask:'Troubleshoot this error',title:'Diagnose this failed run',project:'Project',node:'Node',task:'Failed task',model:'Model',channel:'Connection',confirmed:'Confirmed',possible:'Possible cause',check:'Still to verify',
+    missing:'The original failed task is missing or does not belong to this node and project. No changes were made.',
+    session:'This conversation cannot change the selected project. Open a conversation for this project to review a repair.',
+    http:'The task recorded HTTP',auth:'The provider rejected authentication. This does not establish that the key expired.',
+    authPossible:'The credential, provider permissions, or authentication format may not match.',
+    unknown:'The task record does not establish the cause.',verify:'Verify the provider response and request settings before changing configuration.',
+    local:{missing_key:'On this attempt, the connection had no usable API key.',missing_channel:'On this attempt, the selected connection was missing.',missing_protocol:'On this attempt, the request protocol was missing or incompatible.',missing_model:'On this attempt, no model was selected.'},
+    route:{same:'The original connection still matches its saved endpoint.',changed:'The saved endpoint no longer matches the failed run. No edit is offered.',missing:'The original connection is no longer configured. No edit is offered.',default:'This run used the category’s default endpoint; it was not tied to a saved connection.',unknown:'The original connection could not be verified. No edit is offered.'},
+    missingKey:'The original connection currently has no saved key.',missingBinding:'The model’s current default points to a missing connection.',
+    keyField:'New API key',keyImpact:'Updates the shared connection key for every model and node that uses this connection.',keyReason:'Only enter a replacement key you obtained from this provider; it stays in local settings.',
+    bindImpact:'Updates this model’s default connection, including its aliases and nodes using that default. Explicit node selections are unchanged.',bindReason:'Restore the original configured connection in place of the missing default.',
+    preview:'Preview repair',save:'Confirm and save',cancel:'Cancel',close:'Close diagnosis',undo:'Undo repair',saved:'Configuration saved and verified by reading it back. Generation has not been verified.',undone:'Previous configuration restored and verified.',
+    stale:'The task, node, conversation, or settings changed. Reopen the diagnosis and review again.',keyError:'Enter a different, valid key in the secure field.',uncertain:'The save could not be verified. Check the saved settings before attempting it again.',
+    retry:'Review a new run',retryCost:'This will submit the original inputs from the failed run again and may incur a new charge. The exact cost is not available.',retryUnavailable:'This task cannot be faithfully replayed here. No request was sent.',retryConfirm:'Confirm new run',retrySent:'New run handed to the canvas. Check the node for its outcome.',retryMismatch:'The original inputs or configuration changed. Nothing was submitted.',
+  };
+  if(language==='zh-TW')return {
+    ask:'排查此錯誤',title:'排查這次失敗',project:'專案',node:'節點',task:'失敗任務',model:'模型',channel:'渠道',confirmed:'已確認',possible:'可能原因',check:'仍需核對',
+    missing:'找不到原失敗任務，或任務不屬於目前節點和專案。沒有修改任何設定。',
+    session:'此對話無法修改目前專案。請開啟此專案的對話，再預覽修復。',
+    http:'任務記錄的狀態為 HTTP',auth:'服務商拒絕了驗證，但不能據此判斷金鑰已過期。',
+    authPossible:'憑證、服務商權限或驗證方式可能不匹配。',unknown:'任務紀錄不足以確認原因。',verify:'改設定前，請先核對服務商狀態和請求參數。',
+    local:{missing_key:'這次嘗試缺少可用的 API 金鑰。',missing_channel:'這次嘗試選取的渠道不存在。',missing_protocol:'這次嘗試缺少相符的請求協定。',missing_model:'這次嘗試未選取模型。'},
+    route:{same:'原渠道仍與本機儲存的端點相符。',changed:'目前端點與失敗時不符，沒有提供修改。',missing:'原渠道已不存在，沒有提供修改。',default:'這次使用模型類別的預設端點，未綁定已儲存的渠道。',unknown:'無法核對原渠道，沒有提供修改。'},
+    missingKey:'原渠道目前未儲存金鑰。',missingBinding:'模型目前的預設綁定指向不存在的渠道。',
+    keyField:'新 API 金鑰',keyImpact:'修改共用渠道的金鑰，影響所有使用此渠道的模型與節點。',keyReason:'請只輸入此服務商提供的新金鑰；它只會儲存在本機設定。',
+    bindImpact:'只改此模型的預設綁定，影響其別名及跟隨預設的節點；不改節點明確選取的渠道。',bindReason:'以原本已設定的渠道取代不存在的預設渠道。',
+    preview:'預覽修復',save:'確認並儲存',cancel:'取消',close:'關閉排查',undo:'撤銷修復',saved:'設定已儲存並讀回驗證，尚未驗證產生結果。',undone:'已還原並驗證先前設定。',
+    stale:'任務、節點、對話或設定已變更。請重新開啟排查後再確認。',keyError:'請在安全輸入框填入不同的有效金鑰。',uncertain:'無法確認是否儲存成功，請先核對本機設定再操作。',
+    retry:'檢視重新執行',retryCost:'會以原失敗任務的輸入重新送出，可能產生新的費用，金額尚無法確認。',retryUnavailable:'無法在此可靠重跑原任務，尚未送出請求。',retryConfirm:'確認重新執行',retrySent:'已交給畫布執行，請在節點上查看結果。',retryMismatch:'原始輸入或設定已變更，沒有送出請求。',
+  };
+  return {
+    ask:'排查此错误',title:'排查这次失败',project:'项目',node:'节点',task:'失败任务',model:'模型',channel:'渠道',confirmed:'已确认',possible:'可能原因',check:'仍需核对',
+    missing:'找不到原失败任务，或任务不属于当前节点和项目。没有修改任何配置。',
+    session:'当前会话不能修改这个项目。请打开此项目的会话，再预览修复。',
+    http:'任务记录的状态为 HTTP',auth:'服务商拒绝了认证，但不能据此判断 Key 已过期。',
+    authPossible:'凭据、服务商权限或认证方式可能不匹配。',unknown:'任务记录不足以确认原因。',verify:'改配置前，请先核对服务商状态和请求参数。',
+    local:{missing_key:'这次尝试缺少可用的 API Key。',missing_channel:'这次尝试选择的渠道不存在。',missing_protocol:'这次尝试缺少匹配的请求协议。',missing_model:'这次尝试未选择模型。'},
+    route:{same:'原渠道仍与本机保存的端点匹配。',changed:'当前端点与失败时不匹配，没有提供修改。',missing:'原渠道已不存在，没有提供修改。',default:'这次使用模型类别的默认端点，未绑定已保存的渠道。',unknown:'无法核对原渠道，没有提供修改。'},
+    missingKey:'原渠道当前未保存 Key。',missingBinding:'模型当前的默认绑定指向不存在的渠道。',
+    keyField:'新 API Key',keyImpact:'修改共享渠道的 Key，影响所有使用此渠道的模型与节点。',keyReason:'请只输入该服务商提供的新 Key；它只会保存在本机配置。',
+    bindImpact:'只改此模型的默认绑定，影响其别名和跟随默认的节点；不改节点显式选择的渠道。',bindReason:'用原本已配置的渠道替代不存在的默认渠道。',
+    preview:'预览修复',save:'确认并保存',cancel:'取消',close:'关闭排查',undo:'撤销修复',saved:'配置已保存并读回核验，尚未验证生成结果。',undone:'已恢复并核验之前的配置。',
+    stale:'任务、节点、会话或配置已变化。请重新打开排查后再确认。',keyError:'请在安全输入框填写不同的有效 Key。',uncertain:'无法确认是否保存成功，请先核对本机配置再操作。',
+    retry:'查看重试方案',retryCost:'将使用原失败任务的输入重新提交，可能产生新的费用，暂无法确认金额。',retryUnavailable:'无法在这里可靠重跑原任务，未发送任何请求。',retryConfirm:'确认重新生成',retrySent:'已交给画布执行，请在节点上查看结果。',retryMismatch:'原始输入或配置已变化，没有提交请求。',
+  };
+}

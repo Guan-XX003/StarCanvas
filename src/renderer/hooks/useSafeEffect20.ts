@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import type { SetAny } from "../lib/app-types";
 import { WanJuanIsMusicModel } from "../components/audio-nodes";
+import { resolveModelProtocolBindingHelper } from "../lib/model-binding";
 declare const chrome: any;
 
 interface UseSafeEffect20Deps {
@@ -11,6 +12,9 @@ interface UseSafeEffect20Deps {
   setAudioModels: SetAny;
   setTtsMusicModel: SetAny;
   ttsMusicModel: any;
+  audioModelProtocolBindings: any;
+  modelProtocolRegistry: any;
+  modelConfigurationReady: boolean;
 }
 
 export function useSafeEffect20(deps: UseSafeEffect20Deps) {
@@ -19,18 +23,26 @@ export function useSafeEffect20(deps: UseSafeEffect20Deps) {
     setAudioModels,
     setTtsMusicModel,
     ttsMusicModel,
+    audioModelProtocolBindings,
+    modelProtocolRegistry,
+    modelConfigurationReady,
   } = deps;
   useEffect(() => {
+    if (!modelConfigurationReady) return;
+    const isMusic = (model: string) => {
+      const category = modelProtocolRegistry?.[resolveModelProtocolBindingHelper(audioModelProtocolBindings, model)]?.category;
+      return category === 'music' || category !== 'audio' && WanJuanIsMusicModel(model);
+    };
 	    let parseModelList = (text) => String(text || ``).split(/[\n,，、]+/).map((model) => model.trim()).filter(Boolean),
 	      dedupe = (list) => list.filter((item, index, array) => array.indexOf(item) === index),
 	      audioModelList = parseModelList(audioModels),
 	      musicModelList = parseModelList(ttsMusicModel),
-	      musicModels = audioModelList.filter((model) => WanJuanIsMusicModel(model)),
-	      nonMusicModels = musicModelList.filter((model) => !WanJuanIsMusicModel(model));
+	      musicModels = audioModelList.filter(isMusic),
+	      nonMusicModels = musicModelList.filter((model) => !isMusic(model));
 	    if (!musicModels.length && !nonMusicModels.length) return;
-	    let nextAudioModels = dedupe([...audioModelList.filter((model) => !WanJuanIsMusicModel(model)), ...nonMusicModels]).join(`
+	    let nextAudioModels = dedupe([...audioModelList.filter((model) => !isMusic(model)), ...nonMusicModels]).join(`
 	`),
-	      ttsMusicModelText = dedupe([...musicModelList.filter((model) => WanJuanIsMusicModel(model)), ...musicModels]).join(`
+	      ttsMusicModelText = dedupe([...musicModelList.filter(isMusic), ...musicModels]).join(`
 	`);
 	    nextAudioModels !== audioModels && setAudioModels(nextAudioModels);
 	    ttsMusicModelText !== ttsMusicModel && setTtsMusicModel(ttsMusicModelText);
@@ -39,5 +51,5 @@ export function useSafeEffect20(deps: UseSafeEffect20Deps) {
 	        audioModel: nextAudioModels,
 	        ttsMusicModel: ttsMusicModelText
 	      });
-	  }, [audioModels, ttsMusicModel]);
+	  }, [audioModels, ttsMusicModel, audioModelProtocolBindings, modelProtocolRegistry, modelConfigurationReady]);
 }

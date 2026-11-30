@@ -142,6 +142,7 @@ export function useCustomNodeGeneration(deps: UseCustomNodeGenerationDeps) {
                     progress: 0,
                     errorMessage: undefined,
                     taskId: undefined,
+                    assistantFailedTaskId: undefined,
                     seedanceTaskId: undefined,
                     resultData: undefined,
                   },
@@ -585,11 +586,11 @@ export function useCustomNodeGeneration(deps: UseCustomNodeGenerationDeps) {
             }
           } catch (error) {
             const safeError = safeCustomTaskError(error);
+            const failedId = taskId || `custom-local-${crypto.randomUUID()}`;
             error?.name !== `AbortError` &&
               (updateTaskList &&
-                taskId &&
                 updateTaskList((nodes2) =>
-                  nodes2.map((node2) =>
+                  taskId ? nodes2.map((node2) =>
                     node2.id === taskId ?
                     {
                       ...node2,
@@ -597,7 +598,7 @@ export function useCustomNodeGeneration(deps: UseCustomNodeGenerationDeps) {
                       errorMsg: safeError
                     } :
                     node2,
-                  ),
+                  ) : [...nodes2,{id:failedId,nodeId,projectId:projectIdRef.current,type:'custom',customOutputType:config.outputType,status:'failed',progress:0,createdAt:Date.now(),errorMsg:safeError,assistantAttempt:true}],
                 ),
                 setNodes((nodes2) =>
                   nodes2.map((node2) =>
@@ -607,7 +608,8 @@ export function useCustomNodeGeneration(deps: UseCustomNodeGenerationDeps) {
                       data: {
                         ...node2.data,
                         loading: false,
-                        errorMessage: safeError
+                        errorMessage: safeError,
+                        assistantFailedTaskId: failedId,
                       },
                     } :
                     node2,

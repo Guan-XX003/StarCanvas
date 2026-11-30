@@ -307,7 +307,7 @@ macOS 与 Windows 安装版已验证 CLI/MCP 连接、画布确认、角色和�
 
 ## 独立下载
 
-当前版本：`1.5.0`。配套归档：[starcanvas-cli-1.5.0.zip](https://github.com/Guan-XX003/StarCanvas/releases/download/v1.5.0/starcanvas-cli-1.5.0.zip)。
+当前版本：`1.5.1`。配套归档：[starcanvas-cli-1.5.1.zip](https://github.com/Guan-XX003/StarCanvas/releases/download/v1.5.1/starcanvas-cli-1.5.1.zip)。
 
 CLI/MCP 可以单独解压，不需要放在 App 安装目录内，但调用时仍需要桌面应用正在
 运行。请使用与 App 同版本的工具包，不要混用旧版客户端。

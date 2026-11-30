@@ -27,28 +27,30 @@ import { WanJuanVideoFaceBlurNode } from "./video-face-blur-node";
 import { WanJuanQwenTtsCloneNode } from "./qwen-tts-clone-node";
 import { WanJuanRealEsrganVideoNode } from "./real-esrgan-video-node";
 import { WanJuanFlowEdge } from "./flow-edge";
+import { withAssistantNodeErrorAction } from "./assistant-node-error-action";
+import { withRelayNodeSelect } from "./relay-node-select";
 
 export const WANJUAN_NODE_TYPES = {
     imageNode: WanJuanWithRenderMode(WanJuanImageNode, `imageNode`),
-    promptNode: WanJuanWithRenderMode(WanJuanPromptNode, `promptNode`),
-    textNode: WanJuanWithRenderMode(WanJuanTextNode, `textNode`),
+    promptNode: withAssistantNodeErrorAction(withRelayNodeSelect(WanJuanWithRenderMode(WanJuanPromptNode, `promptNode`),'promptNode')),
+    textNode: withAssistantNodeErrorAction(withRelayNodeSelect(WanJuanWithRenderMode(WanJuanTextNode, `textNode`),'textNode')),
     cropNode: WanJuanImageCropNode,
     gridSplitNode: WanJuanGridSplitNode,
     gridMergeNode: WanJuanGridMergeNode,
-    videoNode: WanJuanWithRenderMode(WanJuanVideoNode, `videoNode`),
-    seedanceNode: WanJuanWithRenderMode(WanJuanVideoNode, `seedanceNode`),
-    tongyiWanxiangNode: WanJuanWithRenderMode(WanJuanVideoNode, `tongyiWanxiangNode`),
-    audioNode: WanJuanWithRenderMode(WanJuanUnifiedAudioNode, `audioNode`),
-    musicNode: WanJuanWithRenderMode(WanJuanSunoMusicNode, `musicNode`),
-    ttsMusicNode: WanJuanWithRenderMode(WanJuanTtsMusicNode, `ttsMusicNode`),
-    customNode: WanJuanCustomApiNode,
+    videoNode: withAssistantNodeErrorAction(withRelayNodeSelect(WanJuanWithRenderMode(WanJuanVideoNode, `videoNode`),'videoNode')),
+    seedanceNode: withAssistantNodeErrorAction(WanJuanWithRenderMode(WanJuanVideoNode, `seedanceNode`)),
+    tongyiWanxiangNode: withAssistantNodeErrorAction(WanJuanWithRenderMode(WanJuanVideoNode, `tongyiWanxiangNode`)),
+    audioNode: withAssistantNodeErrorAction(withRelayNodeSelect(WanJuanWithRenderMode(WanJuanUnifiedAudioNode, `audioNode`),'audioNode')),
+    musicNode: withAssistantNodeErrorAction(withRelayNodeSelect(WanJuanWithRenderMode(WanJuanSunoMusicNode, `musicNode`),'musicNode')),
+    ttsMusicNode: withAssistantNodeErrorAction(withRelayNodeSelect(WanJuanWithRenderMode(WanJuanTtsMusicNode, `ttsMusicNode`),'ttsMusicNode')),
+    customNode: withAssistantNodeErrorAction(WanJuanCustomApiNode),
 	    videoExtractNode: WanJuanWithRenderMode(WanJuanVideoExtractNode, `videoExtractNode`),
 	    textConcatNode: WanJuanTextConcatNode,
 	    urlToImageNode: WanJuanUrlToImageNode,
 	    fileToLinkNode: WanJuanFileToLinkNode,
 	    videoFaceBlurNode: WanJuanWithRenderMode(WanJuanVideoFaceBlurNode, `videoFaceBlurNode`),
-	    qwenTtsCloneNode: WanJuanWithRenderMode(WanJuanQwenTtsCloneNode, `qwenTtsCloneNode`),
-	    realEsrganVideoNode: WanJuanWithRenderMode(WanJuanRealEsrganVideoNode, `realEsrganVideoNode`),
+	    qwenTtsCloneNode: withAssistantNodeErrorAction(WanJuanWithRenderMode(WanJuanQwenTtsCloneNode, `qwenTtsCloneNode`)),
+	    realEsrganVideoNode: withAssistantNodeErrorAction(WanJuanWithRenderMode(WanJuanRealEsrganVideoNode, `realEsrganVideoNode`)),
 	  };
 export const WANJUAN_EDGE_TYPES = {
 	    default: WanJuanFlowEdge,

@@ -12,7 +12,13 @@ import { memo as reactMemo, useEffect, useRef, useState } from "react";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { Position, useNodeConnections, useNodesData, useReactFlow } from "@xyflow/react";
 import { CircleAlert, CirclePlay, Copy, RefreshCw, Settings2, Upload } from "lucide-react";
-import { resolveModelApiBindingIdHelper } from "../lib/model-binding";
+import { resolveModelApiBindingIdHelper, resolveModelProtocolBindingHelper } from "../lib/model-binding";
+import { wanjuanBoundConnectionKey } from "../lib/managed-relay";
+import {recordedFailureRoute,recordNodeLocalFailure} from '../lib/assistant-node-diagnosis';
+import {safeGenerationError} from '../lib/custom-task-error';
+import {resolveRelaySelection} from '../lib/relay-catalog';
+import {relayFetchFor} from '../lib/relay-network';
+import {relayRunReceipt} from '../lib/relay-verification';
 import { WanJuanGetPreferredModel, WanJuanShouldAutoPreferredModel, WanJuanUseFavoriteModels } from "../lib/model-favorites";
 import { WanJuanSameModelId } from "../lib/model-id";
 import { buildProjectMediaFileUrl } from "../lib/resource";
@@ -20,7 +26,7 @@ import { noteManualMediaReplacement } from "../lib/manual-media-replacement";
 import { useWanJuanMediaBudget } from "../lib/media-budget";
 import { WanJuanNodeHandle } from "./render-mode";
 
-export const wanjuanTranscribeAudioClip = async (audioFile, baseUrl, apiKey, model, prompt, startGapThreshold, endGapThreshold, wanJuanAudioProtocolProfile: any = {}) => {
+export const wanjuanTranscribeAudioClip = async (audioFile, baseUrl, apiKey, model, prompt, startGapThreshold, endGapThreshold, wanJuanAudioProtocolProfile: any = {}, fetch=globalThis.fetch) => {
 	      if (!apiKey) throw Error(`请先在设置中配置听音 API Key`);
 	      let normalizedBaseUrl = baseUrl.trim().replace(/[`'"]/g, ``).replace(/\/$/, ``),
 	        wanJuanAudioSubmitPath = String(wanJuanAudioProtocolProfile?.submitPath || `/v1/audio/transcriptions`).trim(),
@@ -106,7 +112,7 @@ export const wanjuanTranscribeAudioClip = async (audioFile, baseUrl, apiKey, mod
             errorMessage = responseText || errorMessage;
           }
         } catch {}
-        throw Error(`API 请求失败: ${errorMessage}`);
+        throw Error(`HTTP ${response.status}: ${errorMessage}`);
       }
 	      let wanJuanAudioJson = await response.json(),
 	        wanJuanReadAudioPath = (data, path) => String(path || ``).trim().split(`.`).filter(Boolean).reduce((current, key) => current == null ? void 0 : /^\d+$/.test(key) ? current?.[Number(key)] : current?.[key], data),
@@ -411,10 +417,12 @@ ${data.audioModel || ``}`)
           .split(/[\n,，、]+/)
           .map((model) => model.trim())
           .filter((model, index, array) => model && array.indexOf(model) === index),
-        wanJuanTtsMusicModels = WanJuanFilterModelList(wanJuanAllTtsMusicModels.join(`
-`), !1),
-        wanJuanMusicModels = WanJuanFilterModelList(wanJuanAllTtsMusicModels.join(`
-`), !0);
+        isMusicConfigured = (model: string) => {
+          const category = data.modelProtocolRegistry?.[resolveModelProtocolBindingHelper(data.audioModelProtocolBindings, model)]?.category;
+          return category === 'music' || category !== 'audio' && WanJuanIsMusicModel(model);
+        },
+        wanJuanTtsMusicModels = wanJuanAllTtsMusicModels.filter(model => !isMusicConfigured(model)),
+        wanJuanMusicModels = wanJuanAllTtsMusicModels.filter(isMusicConfigured);
       let wanJuanTtsMusicModelsForDropdown = wanJuanIsMusicNode ? wanJuanMusicModels : wanJuanTtsMusicModels,
         wanJuanEffectiveSunoModel = sunoModel || (wanJuanMusicAction === `lyrics` ? `suno_lyrics` : wanJuanMusicAction === `concat` ? `suno_concat` : ``),
         wanJuanApplyPreferredTtsModel = (favoritesOverride = favoriteModels.favorites) => {
@@ -508,19 +516,27 @@ ${data.audioModel || ``}`)
 	          return taskInfo;
 	        },
 	        runWanJuanTtsMusic = async () => {
+          const imported=data.relaySelection&&resolveRelaySelection(data.relaySelection,data.apiConfigs||[],data.modelProtocolRegistry||{},['audio']);
+          if(data.relaySelection&&(!imported||imported.route.capability!=='speech'||mode!=='tts')){
+            data.onShowToast?.('模型渠道不可用，请重新选择');return;
+          }
+          const fetch=relayFetchFor(imported?.config,imported?.protocol);
 		          let inputText = gatherInputText();
-			          let wanJuanAudioModelForBinding = mode === `tts` ? ttsModel || data.audioModel || `` : wanJuanEffectiveSunoModel,
+			          let wanJuanAudioModelForBinding = imported?.route.model||(mode === `tts` ? ttsModel || data.audioModel || `` : wanJuanEffectiveSunoModel),
 			            wanJuanAudioConfigs = Array.isArray(data.apiConfigs) ? data.apiConfigs : [],
-			            wanJuanBoundAudioConfigId = resolveModelApiBindingIdHelper(data.audioModelApiBindings, wanJuanAudioModelForBinding, ``),
+			            wanJuanBoundAudioConfigId = imported?.config.id||resolveModelApiBindingIdHelper(data.audioModelApiBindings, wanJuanAudioModelForBinding, ``),
 			            wanJuanUsableAudioConfigs = wanJuanAudioConfigs.filter((item: any) => item?.url && item?.key),
 			            wanJuanDefaultAudioConfig = wanJuanUsableAudioConfigs.find((item: any) => /zhichuang|智创|聚合|suno|lconai/i.test(`${item?.id || ``} ${item?.name || ``} ${item?.url || ``}`)) || wanJuanUsableAudioConfigs.find((item: any) => item?.id === `default`) || wanJuanUsableAudioConfigs[0] || wanJuanAudioConfigs.find((item: any) => item?.id === `default`) || wanJuanAudioConfigs[0] || null,
 			            wanJuanBoundAudioConfig = wanJuanBoundAudioConfigId && wanJuanAudioConfigs.length ?
 			            wanJuanAudioConfigs.find((config) => config.id === wanJuanBoundAudioConfigId) :
 			            null,
 			            wanJuanTtsMusicProtocolName = data.audioModelProtocolBindings?.[wanJuanAudioModelForBinding],
-			            wanJuanTtsMusicProtocolProfile = data.modelProtocolRegistry?.[wanJuanTtsMusicProtocolName] || {},
-			            wanJuanAudioApiUrl = wanJuanBoundAudioConfig?.url || data.audioApiUrl || wanJuanDefaultAudioConfig?.url,
-			            wanJuanAudioApiKey = wanJuanBoundAudioConfig?.key || data.audioApiKey || wanJuanDefaultAudioConfig?.key;
+			            wanJuanTtsMusicProtocolProfile = imported?.protocol||data.modelProtocolRegistry?.[wanJuanTtsMusicProtocolName] || {},
+			            wanJuanAudioApiUrl = wanJuanBoundAudioConfig ? wanJuanBoundAudioConfig.url : (data.audioApiUrl || wanJuanDefaultAudioConfig?.url),
+			            wanJuanAudioApiKey = wanJuanBoundAudioConfig ? wanjuanBoundConnectionKey(wanJuanBoundAudioConfig) : (data.audioApiKey || wanJuanDefaultAudioConfig?.key);
+          const actualChannel=wanJuanBoundAudioConfig||(!data.audioApiUrl&&!data.audioApiKey?wanJuanDefaultAudioConfig:null);
+          const diagnosisRoute={category:(mode==='suno'?'music':'audio') as 'music'|'audio',modelName:wanJuanAudioModelForBinding,apiConfigId:actualChannel?.id,apiBaseUrl:wanJuanAudioApiUrl,
+            scope:imported?'node' as const:wanJuanBoundAudioConfig?'model' as const:actualChannel?'special' as const:'default' as const,bindingId:wanJuanBoundAudioConfigId,...relayRunReceipt(imported||null)};
 	          if (mode === `tts` && !inputText) {
             data.onShowToast?.(`请输入文本或连接文本节点`);
             updateNodeData(nodeId, {
@@ -571,17 +587,17 @@ ${data.audioModel || ``}`)
             return;
           }
 	          if (!wanJuanAudioApiUrl || !wanJuanAudioApiKey) {
-            updateNodeData(nodeId, {
-              errorMessage: `请在设置中配置听音 API`
-            });
+            recordNodeLocalFailure({nodeId,projectId:data.projectId,route:{...diagnosisRoute,...(wanJuanAudioApiUrl&&!wanJuanAudioApiKey?{localProblem:'missing_key' as const}:{})},
+              reason:'音频服务地址或凭据未配置',updateNode:patch=>updateNodeData(nodeId,patch),updateTasks:data.updateGlobalTasks});
             return;
           }
-          let itemId = `tts-music-${nodeId}-${Date.now()}`;
+          let itemId = `tts-music-${nodeId}-${crypto.randomUUID()}`;
           mode === `suno` && (setWanJuanRemoteTaskId(``), setWanJuanClipId(``));
           updateNodeData(nodeId, {
             loading: !0,
             errorMessage: void 0,
             taskId: itemId,
+            assistantFailedTaskId: undefined,
             audioUrl: void 0,
             audioName: void 0,
             resultData: void 0,
@@ -603,6 +619,7 @@ ${data.audioModel || ``}`)
             modelName: wanJuanAudioModelForBinding,
             apiConfigId: wanJuanBoundAudioConfig?.id || wanJuanDefaultAudioConfig?.id || ``,
             apiBaseUrl: wanJuanAudioApiUrl,
+            ...recordedFailureRoute(diagnosisRoute),
             requestProfile: mode === `suno` ?
               {
                 requestType: `suno-music`,
@@ -661,7 +678,7 @@ ${data.audioModel || ``}`)
 	                wanJuanTtsMusicProtocolProfile.fieldValueTypes :
 	                {},
 	                wanJuanTtsBody: any = {},
-	                wanJuanRawTtsModel = ttsModel || data.audioModel || ``,
+	                wanJuanRawTtsModel = imported?.route.model||ttsModel || data.audioModel || ``,
 	                wanJuanEffectiveTtsModel = /^qwen-voice-enrollment$/i.test(String(wanJuanRawTtsModel || ``).trim()) ?
 	                `qwen3-tts-vc-realtime-2026-01-15` :
 	                wanJuanRawTtsModel,
@@ -1034,14 +1051,16 @@ ${data.audioModel || ``}`)
               }
             }
           } catch (error) {
+            const safeError=safeGenerationError(error,'media');
             (updateNodeData(nodeId, {
                 loading: !1,
-                errorMessage: error.message || `生成失败`
+                errorMessage: safeError,
+                assistantFailedTaskId: itemId
               }),
               data.updateGlobalTasks?.((items) => items.map((item: any) => item.id === itemId ? {
                 ...item,
                 status: `failed`,
-                errorMsg: error.message || `生成失败`
+                errorMsg: safeError
               } : item)));
           }
         };
@@ -1054,8 +1073,8 @@ ${data.audioModel || ``}`)
             wanJuanUsableAudioConfigs = wanJuanAudioConfigs.filter((item: any) => item?.url && item?.key),
             wanJuanDefaultAudioConfig = wanJuanUsableAudioConfigs.find((item: any) => /zhichuang|智创|聚合|suno|lconai/i.test(`${item?.id || ``} ${item?.name || ``} ${item?.url || ``}`)) || wanJuanUsableAudioConfigs.find((item: any) => item?.id === `default`) || wanJuanUsableAudioConfigs[0] || wanJuanAudioConfigs.find((item: any) => item?.id === `default`) || wanJuanAudioConfigs[0] || null,
             wanJuanBoundAudioConfig = wanJuanBoundAudioConfigId && wanJuanAudioConfigs.length ? wanJuanAudioConfigs.find((config) => config.id === wanJuanBoundAudioConfigId) : null,
-            wanJuanAudioApiUrl = wanJuanBoundAudioConfig?.url || data.audioApiUrl || wanJuanDefaultAudioConfig?.url,
-            wanJuanAudioApiKey = wanJuanBoundAudioConfig?.key || data.audioApiKey || wanJuanDefaultAudioConfig?.key;
+            wanJuanAudioApiUrl = wanJuanBoundAudioConfig ? wanJuanBoundAudioConfig.url : (data.audioApiUrl || wanJuanDefaultAudioConfig?.url),
+            wanJuanAudioApiKey = wanJuanBoundAudioConfig ? wanjuanBoundConnectionKey(wanJuanBoundAudioConfig) : (data.audioApiKey || wanJuanDefaultAudioConfig?.key);
           if (!wanJuanAudioApiUrl || !wanJuanAudioApiKey) return;
           let taskId = data.taskId || `tts-music-recover-${nodeId}-${Date.now()}`;
           updateNodeData(nodeId, {
@@ -1167,16 +1186,17 @@ ${data.audioModel || ``}`)
             if (!cancelled) throw Error(`Suno 查询超时，请稍后在任务清单刷新：${wanJuanRemoteTaskId}`);
           } catch (error) {
             if (cancelled) return;
+            const safeError=safeGenerationError(error,'media');
             updateNodeData(nodeId, {
               loading: !1,
-              errorMessage: error.message || `Suno 查询失败`,
-              resultData: lastPayload ? JSON.stringify(lastPayload, null, 2) : data.resultData
+              errorMessage: safeError,
+              assistantFailedTaskId: taskId
             });
             data.updateGlobalTasks?.((tasks) => (Array.isArray(tasks) ? tasks : []).map((item: any) => item.id === taskId ? {
               ...item,
               type: `audio`,
               status: `failed`,
-              errorMsg: error.message || `Suno 查询失败`
+              errorMsg: safeError
             } : item));
           }
         };
@@ -1687,7 +1707,7 @@ export const WanJuanAudioNode = reactMemo(({
           updateNodeData(nodeId, {
             onGenerateAudio: handleGenerateAudio
           });
-        }, [audioFile, data.audioApiUrl, data.audioApiKey, data.audioModel, prompt, maxDuration, _]));
+        }, [audioFile, data.audioApiUrl, data.audioApiKey, data.audioModel, data.relaySelection, data.apiConfigs, data.modelProtocolRegistry, prompt, maxDuration, _]));
       let handleFileChange = (event) => {
           let file = event.target.files?.[0];
           if (!file) return;
@@ -1707,9 +1727,10 @@ export const WanJuanAudioNode = reactMemo(({
         },
         handleGenerateAudio = async () => {
           let selectedFile = audioFile;
-          let audioTaskId = `audio-${nodeId}-${Date.now()}`;
+          let audioTaskId = `audio-${nodeId}-${crypto.randomUUID()}`;
           updateNodeData(nodeId, {
             taskId: audioTaskId,
+            assistantFailedTaskId: undefined,
             seedanceTaskId: void 0,
             loading: !0,
             errorMessage: void 0,
@@ -1721,6 +1742,7 @@ export const WanJuanAudioNode = reactMemo(({
               type: `audio`,
               projectId: data.projectId,
               nodeId: nodeId,
+              assistantAttempt: true,
               status: `running`,
               progress: 0,
               createdAt: Date.now(),
@@ -1820,18 +1842,14 @@ export const WanJuanAudioNode = reactMemo(({
                       {
                         ...task,
                         status: `failed`,
-                        errorMsg: error.name === `AbortError` ?
-                          `音频下载超时 (3分钟)` :
-                          `音频下载失败: ${error.message}`,
+                      errorMsg: error.name === `AbortError` ? `音频下载超时 (3分钟)` : safeGenerationError(error,'media'),
                       } :
                       task,
                     ),
                   ),
                   updateNodeData(nodeId, {
                     loading: !1,
-                    errorMessage: error.name === `AbortError` ?
-                      `音频下载超时 (3分钟)` :
-                      `音频下载失败: ${error.message}`,
+                    errorMessage: error.name === `AbortError` ? `音频下载超时 (3分钟)` : safeGenerationError(error,'media'),
                   }));
                 return;
               }
@@ -1856,30 +1874,40 @@ export const WanJuanAudioNode = reactMemo(({
             });
             return;
           }
-		          let wanJuanAudioModelName = data.audioModel || ``,
-		            wanJuanBoundAudioConfigId = resolveModelApiBindingIdHelper(data.audioModelApiBindings, wanJuanAudioModelName, ``),
+          const relay=data.relaySelection&&resolveRelaySelection(data.relaySelection,data.apiConfigs||[],data.modelProtocolRegistry||{},['audio']);
+          const imported=relay?.route.capability==='transcription'?relay:null;
+		          let wanJuanAudioModelName = imported?.route.model||data.audioModel || ``,
+		            wanJuanBoundAudioConfigId = imported?.config.id||resolveModelApiBindingIdHelper(data.audioModelApiBindings, wanJuanAudioModelName, ``),
 		            wanJuanBoundAudioConfig = wanJuanBoundAudioConfigId && Array.isArray(data.apiConfigs) ?
 		            data.apiConfigs.find((task: any) => task.id === wanJuanBoundAudioConfigId) :
 		            null,
 		            wanJuanAudioProtocolName = data.audioModelProtocolBindings?.[wanJuanAudioModelName],
-		            wanJuanAudioProtocolProfile = data.modelProtocolRegistry?.[wanJuanAudioProtocolName] || {},
-		            wanJuanAudioApiUrl = wanJuanBoundAudioConfig?.url || data.audioApiUrl,
-		            wanJuanAudioApiKey = wanJuanBoundAudioConfig?.key || data.audioApiKey;
-	          if (!wanJuanAudioApiUrl || !wanJuanAudioApiKey) {
+		            wanJuanAudioProtocolProfile = imported?.protocol||data.modelProtocolRegistry?.[wanJuanAudioProtocolName] || {},
+		            wanJuanAudioApiUrl = wanJuanBoundAudioConfig ? wanJuanBoundAudioConfig.url : data.audioApiUrl,
+		            wanJuanAudioApiKey = wanJuanBoundAudioConfig ? wanjuanBoundConnectionKey(wanJuanBoundAudioConfig) : data.audioApiKey;
+          const hasMissingAudioChannel=!!data.relaySelection&&!imported||!!wanJuanBoundAudioConfigId&&!wanJuanBoundAudioConfig;
+          const audioRoute={category:'audio' as const,modelName:wanJuanAudioModelName,apiConfigId:wanJuanBoundAudioConfig?.id,apiBaseUrl:wanJuanAudioApiUrl,
+            scope:imported?'node' as const:wanJuanBoundAudioConfigId?'model' as const:'default' as const,bindingId:wanJuanBoundAudioConfigId,...relayRunReceipt(imported)};
+          const routeEvidence=recordedFailureRoute(audioRoute);
+          data.updateGlobalTasks?.((tasks:any[])=>tasks.map(task=>task.id===audioTaskId?{...task,modelName:wanJuanAudioModelName,...routeEvidence}:task));
+	          if (hasMissingAudioChannel||!wanJuanAudioApiUrl || !wanJuanAudioApiKey) {
+              const localProblem=hasMissingAudioChannel?'missing_channel':wanJuanAudioApiUrl&&!wanJuanAudioApiKey?'missing_key':undefined;
+              const reason=hasMissingAudioChannel?'转写模型绑定的渠道不存在':'转写服务地址或凭据未配置';
 	            data.updateGlobalTasks?.((tasks) =>
               tasks.map((task: any) =>
                 task.id === audioTaskId ?
                 {
                   ...task,
                   status: `failed`,
-                  errorMsg: `请在设置中配置听音 API Key`
+                  assistantLocalProblem: localProblem,
+                  errorMsg: reason
                 } :
                 task,
               ),
             );
             updateNodeData(nodeId, {
               loading: !1,
-              errorMessage: `请在设置中配置听音 API Key`
+              errorMessage: reason
             });
             return;
           }
@@ -1897,6 +1925,7 @@ export const WanJuanAudioNode = reactMemo(({
 		              maxDuration,
 		              _,
 	              wanJuanAudioProtocolProfile,
+	              relayFetchFor(imported?.config,imported?.protocol),
 	            );
             (data.updateGlobalTasks?.((tasks) =>
                 tasks.map((task: any) =>
@@ -1924,14 +1953,14 @@ export const WanJuanAudioNode = reactMemo(({
                   {
                     ...task,
                     status: `failed`,
-                    errorMsg: error.message || `处理失败`
+                    errorMsg: safeGenerationError(error,'media')
                   } :
                   task,
                 ),
               ),
               updateNodeData(nodeId, {
                 loading: !1,
-                errorMessage: error.message || `处理失败，请重试`,
+                errorMessage: safeGenerationError(error,'media'),
               }));
           }
         };

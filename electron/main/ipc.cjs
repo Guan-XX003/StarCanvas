@@ -125,6 +125,7 @@ const {
   redeemWalletCode,
   regenerateRelayKey,
   revealRelayKey,
+  setManagedRelayOptIn,
   resetAccountOnboarding,
   removeEnterpriseMember,
   sendAccountCode,
@@ -384,6 +385,7 @@ function registerDesktopIpc() {
     });
   };
   registerAccountCommerceHandler("wanjuan:account-relay", () => getRelayAccount());
+  registerAccountCommerceHandler("wanjuan:account-relay-opt-in", setManagedRelayOptIn);
   registerAccountCommerceHandler("wanjuan:account-password-reset", resetAccountPassword);
   registerAccountCommerceHandler("wanjuan:account-wallet", () => getWallet());
   registerAccountCommerceHandler("wanjuan:account-wallet-transactions", getWalletTransactions);
@@ -1212,6 +1214,7 @@ function registerDesktopIpc() {
       return { ok: false, error: "Invalid proxy fetch payload" };
     }
     const controller = new AbortController();
+    const strictRelay=payload?.strictRelay===true;
     const streaming=payload?.streamResponse===true;let streamChunks=0,streamed=false;
     const streamFrame=part=>{if(controller.signal.aborted||rejectUntrustedIpc(event,'wanjuan:proxy-fetch')){controller.abort();throw Error('Streaming receiver unavailable');}event.senderFrame.send('wanjuan:proxy-fetch-stream',{requestId,...part});};
     desktopProxyFetchControllers.set(requestId, { controller, cancel: null,...(streaming?{frame:event.senderFrame}:{}) });
@@ -1239,6 +1242,7 @@ function registerDesktopIpc() {
           headers,
           body,
           signal: controller.signal,
+          ...(strictRelay?{strictRelay:true,maxResponseBytes:method==='GET'?4*1024*1024:32*1024*1024}:{}),
           // Preserve managed-key preparation and its existing single 401
           // refresh. Never publish the rejected attempt; once text/headers are
           // published a transport error cannot be retried or switched.
@@ -1268,6 +1272,7 @@ function registerDesktopIpc() {
       if (controller.signal.aborted || error?.name === "AbortError") {
         return { ok: false, aborted: true, error: "The operation was aborted." };
       }
+      if(strictRelay)return {ok:false,error:"Relay request failed"};
       appendDesktopLog("proxy-fetch-failed", {
         requestId,
         url,

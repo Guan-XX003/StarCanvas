@@ -3,7 +3,7 @@
  */
 import { useEffect, useRef, useState, useMemo, useCallback, useSyncExternalStore } from "react";
 import type { ApiConfig, SetAny } from "../lib/app-types";
-import { getManagedRelayRuntimeVersion, subscribeManagedRelayRuntime, wanjuanManagedRelayPlaceholderFor, wanjuanResolveManagedRelayConfig } from "../lib/managed-relay";
+import { getManagedRelayRuntimeVersion, subscribeManagedRelayRuntime, wanjuanBoundConnectionKey, wanjuanResolveManagedRelayConfig, withoutManagedRelayPlaceholder } from "../lib/managed-relay";
 
 interface UseSafeEffect19Deps {
   apiConfigs: ApiConfig[];
@@ -43,17 +43,24 @@ export function useSafeEffect19(deps: UseSafeEffect19Deps) {
     videoApiConfigId,
   } = deps;
   useEffect(() => {
-    const runtimeConfig = (config: ApiConfig | undefined) => config ? {
-      ...config,
-      key: String(config.key || ``).trim() || wanjuanManagedRelayPlaceholderFor(config),
-    } : config;
-    let textConfig = runtimeConfig(wanjuanResolveManagedRelayConfig(apiConfigs, textApiConfigId));
+    const runtimeConfig = (id: string) => {
+      // An additive model import must not silently change category defaults.
+      const config = apiConfigs.length
+        ? apiConfigs.find(row => row?.id === id)
+        : wanjuanResolveManagedRelayConfig(apiConfigs, id);
+      return config ? { ...config, key: wanjuanBoundConnectionKey(config) } : undefined;
+    };
+    let textConfig = runtimeConfig(textApiConfigId);
     textConfig && (setTextApiUrl(textConfig.url), setTextApiKey(textConfig.key));
-    let imageConfig = runtimeConfig(wanjuanResolveManagedRelayConfig(apiConfigs, imageApiConfigId));
+    let imageConfig = runtimeConfig(imageApiConfigId);
     imageConfig && (setImageApiUrl(imageConfig.url), setImageApiKey(imageConfig.key));
-    let videoConfig = runtimeConfig(wanjuanResolveManagedRelayConfig(apiConfigs, videoApiConfigId));
+    let videoConfig = runtimeConfig(videoApiConfigId);
     videoConfig && (setVideoApiUrl(videoConfig.url), setVideoApiKey(videoConfig.key));
-    let audioConfig = runtimeConfig(wanjuanResolveManagedRelayConfig(apiConfigs, audioApiConfigId));
+    let audioConfig = runtimeConfig(audioApiConfigId);
     audioConfig && (setAudioApiUrl(audioConfig.url), setAudioApiKey(audioConfig.key));
+    if (!textConfig) setTextApiKey(withoutManagedRelayPlaceholder);
+    if (!imageConfig) setImageApiKey(withoutManagedRelayPlaceholder);
+    if (!videoConfig) setVideoApiKey(withoutManagedRelayPlaceholder);
+    if (!audioConfig) setAudioApiKey(withoutManagedRelayPlaceholder);
   }, [apiConfigs, textApiConfigId, imageApiConfigId, videoApiConfigId, audioApiConfigId, managedRelayVersion]);
 }

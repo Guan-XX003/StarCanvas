@@ -16,18 +16,13 @@ export function useSafeEffect21(deps: UseSafeEffect21Deps) {
   const {
     apiConfigs,
     configButlerTargetApiConfigId,
-    setConfigButlerTargetApiConfigId,
     setConfigButlerTargetApiKey,
     setConfigButlerTargetApiUrl,
   } = deps;
   useEffect(() => {
-    let targetApiConfig =
-      apiConfigs.find((config) => config.id === configButlerTargetApiConfigId) ||
-      apiConfigs.find((config) => config.id === `vectorengine`) ||
-      apiConfigs[0];
+    const targetApiConfig = apiConfigs.find((config) => config.id === configButlerTargetApiConfigId);
     targetApiConfig &&
-      (setConfigButlerTargetApiConfigId(targetApiConfig.id),
-        setConfigButlerTargetApiUrl(targetApiConfig.url || ``),
+      (setConfigButlerTargetApiUrl(targetApiConfig.url || ``),
         setConfigButlerTargetApiKey(targetApiConfig.key || ``));
   }, [apiConfigs, configButlerTargetApiConfigId]);
 }

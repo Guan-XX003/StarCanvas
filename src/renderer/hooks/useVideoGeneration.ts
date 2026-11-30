@@ -2,10 +2,11 @@
 /**
  * 视频生成（generateVideo）。自 bundle(WanJuanAppCanvas) 抽出的自定义 hook，逻辑逐字搬运、行为不变。
  */
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { validateJixinH3Input } from "../lib/jixin-h3";
 import type { ApiBindings, ApiConfig, ProtocolBindings, ProtocolRegistry, Ref, SetAny, SetState, Toast, WjEdge, WjNode } from "../lib/app-types";
 import { buildMediaApiUrl, extractVideoTaskErrorHelper } from "../lib/model-binding";
+import { wanjuanBoundConnectionKey } from "../lib/managed-relay";
 import { resolveMediaModelContract } from "../lib/media-model-contract";
 import { resolveVideoRequestProfile } from "../lib/video-request-profile";
 import {normalizeVideoRequestProfile,createVideoParameterContext} from "../lib/video-request-parameters";
@@ -26,6 +27,11 @@ import { wanjuanBuildReferenceMediaEntries } from "../lib/video-task";
 import { applyRunScopedStateUpdate, supersedeActiveNodeTasks, updateTaskRunningProgress } from "../lib/global-tasks";
 import { wanjuanResolveArkTrustedAssetReference } from "../lib/ark-trusted-assets";
 import { safeGenerationError } from "../lib/custom-task-error";
+import { recordedFailureRoute,recordLocalGenerationFailure } from "../lib/assistant-node-diagnosis";
+import { captureAssistantRetry } from "../lib/assistant-node-retry";
+import {relayFetchFor} from '../lib/relay-network';
+import {readRelayField} from '../lib/relay-catalog';
+import {relayRunReceipt} from '../lib/relay-verification';
 
 const isProviderVideoCancellation = (status) => [`cancelled`, `canceled`].includes(String(status || ``).trim().toLowerCase());
 class ProviderVideoCancelled extends Error {
@@ -102,18 +108,13 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
     timeoutSeconds,
     updateTaskList: updateTaskListRaw,
   } = deps;
+  const latestVideoRuns=useRef(new Map());
   const generateVideo = useCallback(
       async (nodeId, prompt, resolution = `1280x720`, modelName2, duration, apiBindingId, aspectRatioOverride, execution) => {
           const submit = execution?.submit || ((send) => send());
           const upload = execution?.upload || ((send) => send());
-          let previousController = abortControllersRef.current.get(nodeId);
-          if (previousController && !previousController.signal?.aborted) previousController.abort();
-          abortControllersRef.current.delete(nodeId);
-          updateTaskListRaw && updateTaskListRaw((tasks) => supersedeActiveNodeTasks(tasks, nodeId));
-          let videoRunTokens = globalThis.__wanjuanVideoRunTokens || (globalThis.__wanjuanVideoRunTokens = new Map()),
-            videoRunToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-            isCurrentVideoRun = () => videoRunTokens.get(nodeId) === videoRunToken;
-          videoRunTokens.set(nodeId, videoRunToken);
+          const runProject=projectIdRef.current,videoRunTokens=latestVideoRuns.current,videoRunToken={};
+          const isCurrentVideoRun=()=>projectIdRef.current===runProject&&videoRunTokens.get(nodeId)===videoRunToken;
           const runScopedSetState = (setter, update) =>
               setter?.((current) => applyRunScopedStateUpdate(current, update, isCurrentVideoRun())),
             setNodes = (update) => runScopedSetState(setNodesRaw, update),
@@ -161,10 +162,13 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
               fallbackProtocolBindings: videoModelProtocolBindings,
               registry: modelProtocolRegistry, apiBindingId,
               selectedApiConfigId: seedanceSourceNode?.data?.selectedApiConfigId || seedanceSourceNode?.data?.apiConfigId,
+              relaySelection: seedanceSourceNode?.data?.relaySelection,
             }),
+            imported=videoModelContract.relay,
+            fetch=relayFetchFor(imported?.config,imported?.protocol),
             explicitVideoConfig = videoModelContract.apiConfig,
             videoConfig = explicitVideoConfig,
-            videoBaseUrl = normalizeApiBase(videoConfig?.url || videoApiUrl || ``),
+            videoBaseUrl = normalizeApiBase(videoConfig ? (videoConfig.url || ``) : (videoApiUrl || ``)),
             apiOrigin = (() => {
               try {
                 return new URL(videoBaseUrl).origin;
@@ -182,7 +186,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
             /xpclaw\.ai/i.test(videoBaseUrl),
             isXpclawSoraCompatTask =
             /^grok-video/i.test(modelName) && /xpclaw\.ai/i.test(videoBaseUrl),
-            videoKey = videoConfig?.key || videoApiKey,
+            videoKey = videoConfig ? wanjuanBoundConnectionKey(videoConfig) : videoApiKey,
             projectIdAtStart = projectIdRef.current,
             persistVideoNodeState = async (styleUpdates = {}, dataUpdates = {}, options = {}) => {
               try {
@@ -220,15 +224,16 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                 console.warn(`Failed to persist background video node.`);
               }
             };
-		          let isSeedanceNode =
+          if(imported)modelName=imported.route.model;
+		          let isSeedanceNode = !imported&&(
 		            seedanceSourceNode?.type === `seedanceNode` ||
 		            /^(?:doubao-)?seedance(?:-2(?:\.|-)?0|-2-0)/i.test(modelName) ||
-                    (isSeedance25 && isDirectArk && !videoModelContract.protocol),
+                    (isSeedance25 && isDirectArk && !videoModelContract.protocol)),
 		            selectedVideoProtocolName =
 		            videoModelContract.protocolName,
 		            modelProtocolDefinition =
 		            videoModelContract.protocol,
-            videoModelRequestProfile = resolveVideoRequestProfile({
+            videoModelRequestProfile = imported?{...imported.protocol,__wanjuanPreferExplicitProtocol:true,requiresReferenceImage:imported.route.capability==='image-video'}:resolveVideoRequestProfile({
               modelName,baseUrl:videoBaseUrl,protocol:modelProtocolDefinition,
               profiles:seedanceSourceNode?.data?.videoModelRequestProfiles,
               onInvalid:()=>console.warn(`Invalid video model request profiles JSON.`),
@@ -253,32 +258,52 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
             !videoConfig
           ) {
             videoBaseUrl = normalizeApiBase(arkConfig?.url || videoBaseUrl);
-            videoKey = arkConfig?.key || videoKey;
+            videoKey = arkConfig ? wanjuanBoundConnectionKey(arkConfig) : videoKey;
             try { isDirectArk = new URL(videoBaseUrl).hostname.toLowerCase() === `ark.cn-beijing.volces.com`; }
             catch { isDirectArk = false; }
           }
-          if (!videoKey && !(isSeedanceNode && seedanceSourceNode?.data?.seedanceMode === `tianji`)) {
-            showToast(`请先在设置中配置视频大模型 API Key`);
+          const isTianjiRoute=isSeedanceNode&&seedanceSourceNode?.data?.seedanceMode===`tianji`;
+          const videoRoute={category:'video',modelName,apiConfigId:isTianjiRoute?undefined:(videoConfig||arkConfig)?.id,
+            apiBaseUrl:isTianjiRoute?undefined:videoBaseUrl,bindingId:videoModelContract.apiConfigId,...relayRunReceipt(imported),
+            scope:isTianjiRoute||(!videoConfig&&arkConfig)?'special':(imported||apiBindingId||seedanceSourceNode?.data?.selectedApiConfigId||seedanceSourceNode?.data?.apiConfigId)?'node':videoModelContract.apiConfigId?'model':'default'};
+          const retryContract=JSON.stringify([videoRoute,videoModelRequestProfile,modelProtocolDefinition]);
+          if(execution?.assistantRetryContract&&execution.assistantRetryContract!==retryContract)return;
+          const previousController=abortControllersRef.current.get(nodeId);
+          if(previousController&&!previousController.signal?.aborted)previousController.abort();
+          abortControllersRef.current.delete(nodeId);
+          videoRunTokens.set(nodeId,videoRunToken);
+          videoRoute.publicAttemptId=`video-run-${crypto.randomUUID()}`;
+          updateTaskListRaw?.(tasks=>supersedeActiveNodeTasks(tasks,nodeId));
+          const ownRetry=isSeedanceNode||(execution&&!execution.assistantRetryContract)?()=>{}:captureAssistantRetry({kind:'video',nodeId,projectId:projectIdAtStart,getProjectId:()=>projectIdRef.current,getNodes,getEdges,args:[prompt,resolution,modelName2,duration,apiBindingId,aspectRatioOverride],contract:retryContract});
+          const rejectRoute=(localProblem,reason)=>{
+            ownRetry(recordLocalGenerationFailure({nodeId,projectId:projectIdAtStart,route:{...videoRoute,localProblem},reason,setNodes:setNodesRaw,updateTasks:updateTaskListRaw}));
+            showToast(reason);
+          };
+          if(seedanceSourceNode?.data?.relaySelection&&(!imported||execution?.submissionId)){
+            rejectRoute('missing_channel','视频模型渠道不可用，请重新选择');
+            return;
+          }
+          if (!isTianjiRoute&&videoModelContract.apiConfigId&&!videoConfig) {
+            rejectRoute('missing_channel','视频模型绑定的渠道不存在');
+            return;
+          }
+          if (!videoKey && !isTianjiRoute) {
+            rejectRoute('missing_key','未配置视频模型 API Key');
             return;
           }
           let videoTaskPromptForDiagnostics = prompt;
           if (videoModelContract.protocolConfigMissing || videoModelContract.protocolCategoryMismatch) {
-            showToast(videoModelContract.protocolCategoryMismatch ?
-              `当前 API 渠道绑定的视频协议类别不匹配，请在模型设置中检查` :
-              `当前 API 渠道绑定的视频协议不存在，请在模型设置中重新选择`);
-            videoRunTokens.delete(nodeId);
+            rejectRoute('missing_protocol','视频请求协议缺失或不匹配');
             return;
           }
           if (videoModelRequestProfile?.blockedReason) {
             showToast(videoModelRequestProfile.blockedReason);
-            videoRunTokens.delete(nodeId);
             return;
           }
           if (!isSeedanceNode && seedanceSourceNode?.type !== `tongyiWanxiangNode` &&
               !videoModelRequestProfile?.requestType &&
               !(videoConfig?.protocolFormat && videoConfig.protocolFormat !== `auto`)) {
-            showToast(`模型 ${modelName} 尚未选择视频请求协议，请在模型设置中为此 API 渠道绑定协议`);
-            videoRunTokens.delete(nodeId);
+            rejectRoute('missing_protocol','视频请求协议缺失或不匹配');
             return;
           }
           if (isSeedanceNode && isSeedance25 && isDirectArk) {
@@ -286,7 +311,6 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
               seedanceSourceNode?.data?.videoDurations?.split(/[\s,，、]+/)[0]?.trim() || 10);
             if (!Number.isInteger(seconds) || (seconds !== -1 && (seconds < 4 || seconds > 30))) {
               showToast(`Seedance 2.5 视频时长须为 4–30 秒，或选择自动时长`);
-              videoRunTokens.delete(nodeId);
               return;
             }
           }
@@ -301,6 +325,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
 	                    manuallyStopped: false,
                     progress: 0,
                     taskId: undefined,
+                    assistantFailedTaskId: undefined,
                     seedanceTaskId: undefined,
                     errorMessage: undefined,
                     videoUrl: undefined,
@@ -859,6 +884,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                     provider: `tongyi-wanxiang`,
                     apiBaseUrl: videoBaseUrl,
                     apiConfigId: videoConfig?.id,
+                    ...recordedFailureRoute(videoRoute),
                     modelName: modelName,
                     projectId: projectIdAtStart,
                     nodeId: nodeId,
@@ -1619,6 +1645,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                     provider: `seedance`,
                     apiBaseUrl: videoBaseUrl,
                     apiConfigId: videoConfig?.id,
+                    ...recordedFailureRoute(videoRoute),
                     modelName: modelName,
                     projectId: projectIdAtStart,
                     nodeId: nodeId,
@@ -2187,7 +2214,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
               videoCount: videoReferences.length,
               audioCount: seedanceAudioRefs.length,
             });
-	            if (requestType === `json-video` || requestType === `openai-video`) {
+	            if (requestType === `json-video` || requestType === `openai-video` || imported&&requestType===`seedance-json`) {
               let jsonBody=createVideoBaseRequest({model:modelName,prompt:prompt2,requestType,profile:effectiveVideoRequestProfile,context:parameterContext}).body;
               if (imageReferences.length > 0) {
                 let referenceImageField = effectiveFieldMapping.referenceImage || `first_frame_image`;
@@ -2222,7 +2249,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                 }
               }
               jsonBody=finalizeVideoJsonRequest(jsonBody,{model:modelName,profile:effectiveVideoRequestProfile,context:parameterContext});
-              console.info(
+              !imported&&console.info(
                 `Sending Video API request info: ${safeStringifyRequestForLog({
 			                modelName: modelName,
 			                protocolName: selectedVideoProtocolName,
@@ -2268,7 +2295,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                   `视频接口返回了非 JSON 响应，请检查模型绑定的 API 地址是否正确${rawResponseText ? `: ${rawResponseText.slice(0, 160)}` : ``}`,
                 );
               }
-              console.info(
+              !imported&&console.info(
                 `Video API submit response: ${safeStringifyRequestForLog({
 		                modelName: modelName,
 		                submitUrl: submitUrl,
@@ -2276,7 +2303,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
 		              })}`,
               );
               if (submitResult.error) throw Error(submitResult.error.message || `提交任务失败`);
-	              let taskId = submitResult.id || submitResult.task_id || submitResult.taskId || submitResult.data?.id || submitResult.data?.task_id;
+	              let taskId = imported?readRelayField(submitResult,imported.protocol.responseMapping?.taskId):submitResult.id || submitResult.task_id || submitResult.taskId || submitResult.data?.id || submitResult.data?.task_id;
 	              if (!taskId) throw Error(`提交成功但未返回任务 ID`);
 	              createdVideoTaskId = String(taskId);
 	              (updateTaskList &&
@@ -2288,6 +2315,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                     provider: `video`,
                     apiBaseUrl: videoBaseUrl,
                     apiConfigId: videoConfig?.id,
+                    ...recordedFailureRoute(videoRoute),
                     modelName: modelName,
 	                    requestProfile: {
 	                      protocolName: selectedVideoProtocolName,
@@ -2396,7 +2424,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                     });
                   if (!response.ok) throw Error(`Polling failed: ${response.status}`);
                   let data = await response.json(),
-                    status = String(data.status || data.data?.status || data.state || data.base_resp?.status_msg || ``)
+                    status = String((imported?readRelayField(data,responseMapping.status):data.status || data.data?.status || data.state || data.base_resp?.status_msg) || ``)
                     .trim()
                     .toLowerCase(),
                     fileId =
@@ -2405,7 +2433,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                     data.data?.file_id ||
                     data.output?.file_id ||
                     data.result?.file_id,
-                    directVideoUrl =
+                    directVideoUrl = imported?readRelayField(data,responseMapping.video||responseMapping.url):(
                     data.video_url ||
                     data.videoUrl ||
                     data.url ||
@@ -2418,7 +2446,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                     data.result?.videoUrl ||
                     data.video?.url ||
                     data.artifact?.video?.url ||
-                    data.artifact?.video_raw?.url;
+                    data.artifact?.video_raw?.url);
                   if (failedStatuses.has(status)) {
                     if (isProviderVideoCancellation(status)) throw new ProviderVideoCancelled();
                     throw Error(`[VIDEO_TASK_FAILED]${extractVideoTaskErrorHelper(data)}`);
@@ -2430,7 +2458,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                       directVideoUrl)
                   ) {
                     done = true;
-                    console.info(
+                    !imported&&console.info(
                       `Video API poll completed: ${safeStringifyRequestForLog({
 			                      modelName: modelName,
 			                      taskId: taskId,
@@ -2686,7 +2714,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
               let referenceAudioUrl = await uploadReferenceMediaForUrlOnlyModel(seedanceAudioRefs[0], `audio`);
               referenceAudioUrl && formData.append(effectiveFieldMapping.referenceAudio, referenceAudioUrl);
             }
-            console.info(
+            !imported&&console.info(
               `Sending Multipart Video API request info: ${safeStringifyRequestForLog({
                 modelName: modelName,
                 protocolName: selectedVideoProtocolName,
@@ -2797,7 +2825,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                 String(value || ``)
                 .trim()
                 .toLowerCase(),
-                taskId = submitResult.id || submitResult.task_id || submitResult.taskId || submitResult.data?.id || submitResult.data?.task_id;
+                taskId = imported?readRelayField(submitResult,imported.protocol.responseMapping?.taskId):submitResult.id || submitResult.task_id || submitResult.taskId || submitResult.data?.id || submitResult.data?.task_id;
             if (!taskId) throw Error(`提交成功但未返回任务 ID`);
             createdVideoTaskId = taskId;
             (updateTaskList &&
@@ -2809,6 +2837,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                   provider: `video`,
                   apiBaseUrl: videoBaseUrl,
                   apiConfigId: videoConfig?.id,
+                  ...recordedFailureRoute(videoRoute),
                   modelName: modelName,
 	                  requestProfile: {
 	                    requestType: requestType,
@@ -3052,6 +3081,8 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
               ));
             let providerCancelled = error instanceof ProviderVideoCancelled;
             let safeError = providerCancelled ? `服务商报告视频任务已取消` : safeGenerationError(error, "media");
+            const failedTaskId=createdVideoTaskId||`video-local-${crypto.randomUUID()}`;
+            if(shouldApplyVideoError&&!providerCancelled&&error.name!==`AbortError`)ownRetry(failedTaskId);
             (console.error(providerCancelled ? `Video task cancelled by provider.` : `Video generation failed.`),
               error.name !== `AbortError` &&
               (showToast(safeError),
@@ -3071,11 +3102,12 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                   [
                     ...nodes2,
                     {
-                      id: `video-local-${nodeId}-${Date.now()}`,
+                      id: failedTaskId,
                       type: `video`,
                       provider: `video`,
                       apiBaseUrl: videoBaseUrl,
                       apiConfigId: videoConfig?.id,
+                      ...recordedFailureRoute(videoRoute),
                       modelName: modelName,
                       requestProfile: {
                         ...(videoModelRequestProfile || {}),
@@ -3099,6 +3131,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                 (await persistVideoNodeState({}, {
                   loading: false,
                   errorMessage: safeError,
+                  assistantFailedTaskId: providerCancelled?undefined:failedTaskId,
                 }, ),
                 setNodes((nodes2) =>
                   nodes2.map((node) =>
@@ -3112,6 +3145,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                         ...node.data,
                         loading: false,
                         errorMessage: safeError,
+                        assistantFailedTaskId: providerCancelled?undefined:failedTaskId,
                       },
                     } :
                     node,
@@ -3125,8 +3159,9 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                   node.id === nodeId &&
                   (node.data?.seedanceTaskId === createdVideoTaskId || node.data?.taskId === createdVideoTaskId),
               ));
+            // Retire the controller, not the identity. React may evaluate
+            // queued terminal updaters after finally has returned.
             (shouldFinalizeVideoGeneration && abortControllersRef.current.delete(nodeId),
-              shouldFinalizeVideoGeneration && videoRunTokens.delete(nodeId),
               shouldFinalizeVideoGeneration &&
               setEdges((edges2) =>
                 edges2.map((edge) => (edge.target === nodeId ? {
