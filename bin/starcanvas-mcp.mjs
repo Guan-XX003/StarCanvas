@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import readline from "node:readline";
 import fs from "node:fs";
+import { canvasRequest, canvasTools } from './starcanvas-canvas.mjs';
 import { projectRequest, starcanvasRequest, waitForStarCanvasTask } from "./starcanvas-client.mjs";
 import { normalizeTianjiAutomationPayload } from "./starcanvas-tianji-input.mjs";
 
@@ -57,10 +58,13 @@ for (const [action,description,extra] of [
     inputSchema:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}});
 }
 
+for (const {tool} of canvasTools.values()) tools.push(tool);
+
 const legacyAliases = Object.fromEntries(tools.map((tool) => [tool.name.replace(/^starcanvas_/, "wanjuan_"), tool.name]));
 
 async function callTool(requestedName, args = {}) {
   const name = legacyAliases[requestedName] || requestedName;
+  if(canvasTools.has(name))return canvasRequest(canvasTools.get(name).action,args);
   if(projectTools.has(name))return projectRequest(projectTools.get(name),args);
   if(name==='starcanvas_submit_operation')return starcanvasRequest('POST','/v1/operations',args);
   if(name==='starcanvas_import_media')return starcanvasRequest('POST','/v1/media/import',args);

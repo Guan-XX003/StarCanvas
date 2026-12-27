@@ -1,11 +1,12 @@
 #!/usr/bin/env node
+import { canvasRequest } from './starcanvas-canvas.mjs';
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { projectRequest, starcanvasRequest, waitForStarCanvasTask } from "./starcanvas-client.mjs";
 import { normalizeTianjiAutomationPayload } from "./starcanvas-tianji-input.mjs";
 
-const usage = "用法：status | project list | project create --project <current> --name <name> --request-id <key> | project open --project <current> --target <id> --request-id <key> | models | tasks | image generate | video generate | tianji generate | media import --type image|video|audio --source <path-or-url> | task get|wait|cancel|export | operation submit --json '<request>' | operation get|cancel <id> --receipt <receipt>";
+const usage = "用法：status | canvas read|preview|apply|undo|preflight|generate --json <JSON or -> | project list | project create --project <current> --name <name> --request-id <key> | project open --project <current> --target <id> --request-id <key> | models | tasks | image generate | video generate | tianji generate | media import --type image|video|audio --source <path-or-url> | task get|wait|cancel|export | operation submit --json '<request>' | operation get|cancel <id> --receipt <receipt>";
 const fail = (error) => { console.error(JSON.stringify({ok:false,code:error?.code||'CLI_ERROR',error:String(error?.message||error),...(error?.permission?{permission:error.permission}:{}),...(error?.idempotencyKey?{idempotencyKey:error.idempotencyKey}:{})})); process.exitCode = 1; };
 const option = (args, name, fallback = "") => { const i = args.indexOf(name); return i >= 0 ? String(args[i + 1] || fallback) : fallback; };
 const options = (args, name) => args.flatMap((value, index) => value === name && args[index + 1] ? [String(args[index + 1])] : []);
@@ -26,6 +27,13 @@ try {
   const referenceIds=requiredOptions(args,'--reference-id'),generationReferences=referenceIds.length?{references:referenceIds}:{};
   if (["--help", "-h", "help"].includes(command)) console.log(`StarCanvas CLI\n${usage}`);
   else if (["--version", "-v", "version"].includes(command)) console.log(cliVersion);
+  else if (command === 'canvas') {
+    if (args.length !== 2 || args[0] !== '--json') throw Error(usage);
+    const raw = args[1] === '-' ? fs.readFileSync(0,'utf8') : args[1];
+    let params;
+    try { params = JSON.parse(raw); } catch { throw Error('画布参数必须是 JSON 对象'); }
+    print(await canvasRequest(subcommand,params));
+  }
   else if (command === 'project') {
     const fields=new Map([['--project','projectId'],['--name','name'],['--target','targetId'],['--request-id','idempotencyKey']]);
     const params={};

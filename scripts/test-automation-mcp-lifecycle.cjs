@@ -22,7 +22,7 @@ test('portable MCP advertises package version, negotiates only its supported pro
  ]),r=new Map(result.map(v=>[v.id,v]));
  assert.equal(r.get(null).error.code,-32600);assert.equal(r.get(1).error.code,-32002);assert.equal(r.get(2).error.code,-32602);
  assert.equal(r.get(3).result.protocolVersion,'2025-06-18');assert.equal(r.get(3).result.serverInfo.version,(await fs.readFile(path.join(root,'bin/VERSION.txt'),'utf8')).trim());
- assert.equal(r.get(4).error.code,-32002);assert.equal(r.get(5).result.tools.length,17);assert.equal(r.get(6).result.structuredContent.ready,true);assert.equal(r.get(7).error.code,-32600);assert.equal(r.get(8).error.code,-32602);assert.equal(r.get(9).error.code,-32602);assert.deepEqual(r.get(10).result,{});assert.equal(calls,1);
+ assert.equal(r.get(4).error.code,-32002);assert.equal(r.get(5).result.tools.length,23);assert.equal(r.get(6).result.structuredContent.ready,true);assert.equal(r.get(7).error.code,-32600);assert.equal(r.get(8).error.code,-32602);assert.equal(r.get(9).error.code,-32602);assert.deepEqual(r.get(10).result,{});assert.equal(calls,1);
  assert(!JSON.stringify(result).includes('DO_NOT_ECHO'));assert(!JSON.stringify(result).includes('DO_NOT_SEND'));
  const probe=await run([frame(1,'server/discover',{}),frame(2,'initialize',{protocolVersion:'2099-01-01'}),frame(3,'tools/call',{name:'starcanvas_generate_image',arguments:{prompt:'DO_NOT_SEND'}})]),p=new Map(probe.map(v=>[v.id,v]));
  assert.equal(p.get(1).error.code,-32601);assert.equal(p.get(2).result.protocolVersion,'2025-06-18');assert(p.get(2).result.instructions.includes('disconnect'));assert.equal(p.get(3).error.code,-32002);assert.equal(calls,1,'no App request or paid submission before a compatible client completes the handshake');

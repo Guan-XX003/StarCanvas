@@ -53,8 +53,18 @@ const scope={projectId:'default',idempotencyKey:'qa-create-project-0001'};
 for(const [id,name,args] of [[13,'list_projects',{}],[14,'create_project',{...scope,name:'样例'}],[15,'open_project',{...scope,idempotencyKey:'qa-open-project-0001',targetId:'proj-1'}],[16,'create_project',{...scope,name:'样例',confirmed:true}]]){
   send({jsonrpc:'2.0',id,method:'tools/call',params:{name:'starcanvas_'+name,arguments:args}});
 }
+const canvasScope={projectId:'default',idempotencyKey:'qa-canvas-generate-0001',planId:'plan1',nodeId:'image1'};
+for(const [id,args] of [[17,canvasScope],[18,{...canvasScope,confirmed:true}],[19,{...canvasScope,prompt:'reject'}]]){
+  send({jsonrpc:'2.0',id,method:'tools/call',params:{name:'starcanvas_canvas_generate',arguments:args}});
+}
 const deadline = Date.now() + 5000;
-while (replies.size < 16 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+while (replies.size < 19 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+assert.equal(replies.get(17)?.result?.isError,false);
+for(const id of [18,19])assert.equal(replies.get(id)?.result?.isError,true);
+assert.deepEqual(requests.filter(r=>r.body?.operation==='canvas.plan.generate'),[{
+  path:'/v1/operations',body:{operation:'canvas.plan.generate',projectId:'default',
+    idempotencyKey:canvasScope.idempotencyKey,arguments:{planId:'plan1',nodeId:'image1'}},
+}]);
 assert.equal(replies.get(16)?.result?.isError,true);
 const projectBodies=requests.map(r=>r.body).filter(b=>b?.operation?.startsWith('projects.'));
 assert.equal(projectBodies.length,3);
@@ -65,7 +75,7 @@ assert.equal(requests.find(r=>r.body?.prompt==='QA raw reference').body.mode,'re
 assert.equal(replies.get(1)?.result?.serverInfo?.name, "starcanvas");
 assert.equal(replies.get(1)?.result?.serverInfo?.version,fs.readFileSync(new URL('../bin/VERSION.txt',import.meta.url),'utf8').trim());
 assert.equal(replies.get(1)?.result?.protocolVersion,'2025-06-18');
-assert.equal(replies.get(2)?.result?.tools?.length, 17);
+assert.equal(replies.get(2)?.result?.tools?.length, 23);
 assert.deepEqual(requests.find(r=>r.path==='/v1/video/generate').body.references,[referenceId]);
 const referenceTianji=requests.find(r=>r.body?.prompt==='QA typed reference').body;assert.deepEqual(referenceTianji.references,[referenceId]);assert.equal(referenceTianji.mode,'reference-media');
 assert.deepEqual(requests.find(request=>request.path==='/v1/media/import').body,{source:'/isolated/reference.png',type:'image',projectId:'QA_PROJECT',idempotencyKey:'qa-mcp-import-0001'});

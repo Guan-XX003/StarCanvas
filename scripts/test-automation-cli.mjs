@@ -96,6 +96,16 @@ try {
     assert.deepEqual(requests.at(-1).body.arguments,expected);
   }
   assert.notEqual((await runCli(['project','create','--name','only'],env)).status,0);
+  const canvasArgs = {projectId:'QA_PROJECT',planId:'QA_PLAN',idempotencyKey:'qa-canvas-generate-0001',nodeId:'image1'};
+  const generation = await runCli(['canvas','generate','--json',JSON.stringify(canvasArgs)],env);
+  assert.equal(generation.status,0,generation.stderr);
+  assert.deepEqual(requests.at(-1).body,{operation:'canvas.plan.generate',projectId:'QA_PROJECT',
+    idempotencyKey:canvasArgs.idempotencyKey,arguments:{planId:'QA_PLAN',nodeId:'image1'}});
+  const before=requests.length;
+  for(const args of [{...canvasArgs,confirmed:true},{...canvasArgs,projectId:''},{...canvasArgs,idempotencyKey:'x'},{...canvasArgs,nodeId:null}]){
+    assert.notEqual((await runCli(['canvas','generate','--json',JSON.stringify(args)],env)).status,0);
+  }
+  assert.equal(requests.length,before);
 } finally {
   await new Promise((resolve) => server.close(resolve));
   fs.rmSync(tempRoot, { recursive: true, force: true });

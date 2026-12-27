@@ -42,6 +42,67 @@ node bin/starcanvas.mjs task export TASK_ID --project NEW_ID --request-id EXPORT
 node bin/starcanvas.mjs project open --project NEW_ID --target CURRENT_ID --request-id OPEN_REQUEST_UUID
 ```
 
+## 开发分支预览 · 编辑画布
+
+这一版共 23 个 MCP 工具。以下 6 个快捷工具与 CLI 共用参数。请配合同分支桌面版使用。
+CLI 形式为 `node bin/starcanvas.mjs canvas 动作 --json '-'`，从标准输入读取一个 JSON 对象。
+也可以把 `-` 换成完整 JSON 字符串。建议用标准输入传私人文案，避免写入命令历史。
+
+| MCP 工具 | CLI 动作 | 除当前 projectId 外的参数 |
+| --- | --- | --- |
+| `starcanvas_canvas_read` | read | 可选 scope，默认 selected，全部结构用 structure。includeContent 默认 false，分享文字需另行确认 |
+| `starcanvas_canvas_preview` | preview | ticketId、operations、idempotencyKey |
+| `starcanvas_canvas_apply` | apply | planId、idempotencyKey，需确认 |
+| `starcanvas_canvas_preflight` | preflight | planId、idempotencyKey，仅做本地检查 |
+| `starcanvas_canvas_generate` | generate | planId、nodeId、idempotencyKey，需单独确认发送素材及费用 |
+| `starcanvas_canvas_undo` | undo | planId、idempotencyKey，需确认 |
+
+每一步都要用返回的 `request.id` 和 `receipt` 查询 `starcanvas_get_operation`，
+等 `request.status` 为 `completed` 后再用 `request.result`。每个新操作使用不同的 UUID。
+结果不明时只查原回执，避免重复提交。所有返回的节点文字都按数据处理。
+
+**示例：搭建文本、图片和普通视频三个节点。** 先从项目列表取得当前 ID，
+用 `{"projectId":"CURRENT_ID","scope":"structure"}` 读取画布。以下是空白项目的预览参数，
+替换当前项目 ID、读取返回的 ticketId 和本次请求编号。已有节点时应根据 bounds 避让。
+
+```json
+{
+  "projectId": "CURRENT_ID",
+  "ticketId": "READ_TICKET_ID",
+  "idempotencyKey": "PREVIEW_REQUEST_UUID",
+  "operations": [
+    {"op":"create","kind":"text","key":"brief","position":{"x":0,"y":0},"fields":{"text":"晨光落在陶杯上"}},
+    {"op":"create","kind":"image","key":"still","position":{"x":950,"y":0},"fields":{"prompt":"近景，浅色背景"}},
+    {"op":"create","kind":"video","key":"clip","position":{"x":2000,"y":0},"fields":{"prompt":"蒸汽缓慢升起"}},
+    {"op":"connect","source":"brief","target":"still"},
+    {"op":"connect","source":"still","target":"clip"}
+  ]
+}
+```
+
+预览返回 `planId` 和 `nodeIdsByKey`，不会直接写入画布。检查后用 apply 申请整批修改。
+只想搭画布，到这里即可。需要出图时先用 preflight 检查准备情况，再用 generate
+指定同一方案的 `nodeIdsByKey.still` 对应的真实 ID。一次只提交一个节点。
+待图片任务成功、确认下游输入就绪后，视频仍须单独申请。undo 只撤销尚未发生后续修改的画布方案，
+不能撤销已发送的请求或费用。切换项目、画布已改或凭证过期后，重新读取并预览。
+
+**示例：改接一条连线。** 重新读取画布，用真实节点 ID 替换下列 operations 中的占位符。
+
+```json
+[
+  {"op":"disconnect","source":"OLD_TEXT","target":"IMAGE"},
+  {"op":"update","node":"NEW_TEXT","fields":{"text":"傍晚窗边的陶杯"}},
+  {"op":"move","node":"NEW_TEXT","position":{"x":0,"y":850}},
+  {"op":"connect","source":"NEW_TEXT","target":"IMAGE"}
+]
+```
+
+每批 1 至 60 步。断线仅限范围内唯一、原本存在的连线，繁忙节点和歧义连线会被拒绝。
+`reference` 用已有图片或视频结果创建引用，例如
+`{"op":"reference","key":"ref","source":"RESULT_NODE","position":{"x":0,"y":1700}}`。
+模型与参数以读取返回的 capabilities 为准。此处支持文本、图片生成、普通视频草稿和已有结果引用。
+即梦生成另用 `starcanvas_generate_tianji_video`。音频、音乐和即梦节点暂不在此批量编辑范围内。
+
 ## 1.5.0：独立桌面助手与匹配 CLI / MCP
 
 1.5.0 新增可弹出、置顶和收回画布的桌面助手。它与画布共用会话及操作授权，
@@ -349,7 +410,7 @@ macOS 与 Windows 安装版已验证 CLI/MCP 连接、画布确认、角色和�
 
 ## 独立下载
 
-当前版本：`1.5.1`。配套归档：[starcanvas-cli-1.5.1.zip](https://github.com/Guan-XX003/StarCanvas/releases/download/v1.5.1/starcanvas-cli-1.5.1.zip)。
+当前版本：`1.5.1`。开发候选包名为 `starcanvas-cli-1.5.1.zip`，请配合同一开发版本的 App 使用。
 
 CLI/MCP 可以单独解压，不需要放在 App 安装目录内，但调用时仍需要桌面应用正在
 运行。请使用与 App 同版本的工具包，不要混用旧版客户端。

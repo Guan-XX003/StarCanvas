@@ -16,6 +16,7 @@ export type CanvasPlanOperation =
  | {op:'reference';key:string;source:string;position:{x:number;y:number}}
  | {op:'update';node:string;fields:Record<string,string>}
  | {op:'connect';source:string;target:string}
+ | {op:'disconnect';source:string;target:string}
  | {op:'move';node:string;position:{x:number;y:number}};
 export type CanvasPlanProposal = {version:1;operations:CanvasPlanOperation[]};
 export const CANVAS_PLAN_TYPES = {text:'textNode',image:'promptNode',video:'videoNode'} as const;
@@ -59,7 +60,7 @@ export function parseCanvasPlan(input:unknown):CanvasPlanProposal {
   if (o.op==='reference') {exact(o,['op','key','source','position']);return {op:o.op,key:token(o.key),source:token(o.source),position:position(o.position)};}
   if (o.op==='update') {exact(o,['op','node','fields']);const f=fields(o.fields);if(!Object.keys(f).length)fail('PLAN_INVALID');return {op:o.op,node:token(o.node),fields:f};}
   if (o.op==='move') {exact(o,['op','node','position']);return {op:o.op,node:token(o.node),position:position(o.position)};}
-  if (o.op==='connect') {exact(o,['op','source','target']);return {op:o.op,source:token(o.source),target:token(o.target)};}
+  if (o.op==='connect'||o.op==='disconnect') {exact(o,['op','source','target']);return {op:o.op,source:token(o.source),target:token(o.target)};}
   return fail('PLAN_OPERATION_UNSUPPORTED');
  });
  const proposal={version:1 as const,operations};
@@ -209,7 +210,7 @@ export function createCanvasPlanController(adapter:CanvasPlanAdapter) {
    if(busy(node))return fail('PLAN_NODE_BUSY');
    return node;
   };
-  let created=0,updated=0,connected=0,moved=0,references=0;
+  let created=0,updated=0,connected=0,disconnected=0,moved=0,references=0;
   for(const op of proposal.operations) {
    if(op.op==='create'||op.op==='reference') {
     if(aliases.has(op.key)||nodes.some(n=>n.id===op.key))fail('PLAN_DUPLICATE_ID');
@@ -234,6 +235,15 @@ export function createCanvasPlanController(adapter:CanvasPlanAdapter) {
    } else {
     const source=existing(op.source),target=existing(op.target);
     if(source.id===target.id||!compatible(source,target))fail('PLAN_CONNECTION_UNSUPPORTED');
+    if(op.op==='disconnect'){
+     // Endpoints are the only edge identity exposed in the captured graph.
+     // Do not guess among parallel edges or remove a temporary/new wire.
+     const matches=edges.filter(e=>e.source===source.id&&e.target===target.id);
+     if(matches.length!==1||matches[0].id==='ghost-edge'||!before.edges.includes(matches[0]))fail('PLAN_CONNECTION_UNSUPPORTED');
+     edges.splice(edges.indexOf(matches[0]),1);
+     disconnected++;
+     continue;
+    }
     if(edges.some(e=>e.source===source.id&&e.target===target.id))fail('PLAN_CONNECTION_EXISTS');
     // useSafeEffect11 derives animation from the target's loading flag.
     // Busy targets were rejected above: initialize false now so that its normal
@@ -243,10 +253,10 @@ export function createCanvasPlanController(adapter:CanvasPlanAdapter) {
    }
   }
   const after={...before,nodes,edges};
-  const affectedNodeIds=[...new Set(proposal.operations.flatMap(op=>op.op==='create'||op.op==='reference'?[resolve(op.key)]:op.op==='connect'?[resolve(op.source),resolve(op.target)]:[resolve(op.node)]))];
+  const affectedNodeIds=[...new Set(proposal.operations.flatMap(op=>op.op==='create'||op.op==='reference'?[resolve(op.key)]:(op.op==='connect'||op.op==='disconnect')?[resolve(op.source),resolve(op.target)]:[resolve(op.node)]))];
   const plan:Prepared={id,ticket:ticket!,proposal,affectedNodeIds,signature:canvasPlanStateSignature(after),before,after,status:'preview'};plans.set(id,plan);
   const effectiveNodes=after.nodes.filter(n=>!before.nodes.some(b=>b.id===n.id)).map(n=>({id:n.id,type:n.type,parameters:Object.fromEntries(['selectedModel',...Object.keys(cap[n.type||'']?.modelParameters?.[n.data?.selectedModel]||cap[n.type||'']?.parameters||{})].filter(k=>typeof n.data?.[k]==='string').map(k=>[k,n.data[k]]))}));
-  return {planId:id,projectId:before.projectId,status:'preview' as const,counts:{created,updated,connected,moved,references},proposal:structuredClone(proposal),effectiveNodes,
+  return {planId:id,projectId:before.projectId,status:'preview' as const,counts:{created,updated,connected,moved,references,...(disconnected?{disconnected}:{})},nodeIdsByKey:Object.fromEntries(aliases),proposal:structuredClone(proposal),effectiveNodes,
    generationPreflight:inspectCanvasGenerationPreflight(after,affectedNodeIds,cap,adapter.apiPresence,'proposal'),expiresAt:ticket!.expires};
  }
  function execute(planId:string) {

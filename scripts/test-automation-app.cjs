@@ -116,7 +116,7 @@ async function inspectMcp() {
   if (!exit) { mcp.kill("SIGTERM"); throw new Error("MCP shutdown unconfirmed"); }
   assert.equal(exit.code,0);
   assert.equal(replies.get(1)?.result?.serverInfo?.name, "starcanvas");
-  assert.equal(replies.get(2)?.result?.tools?.length, 17);
+  assert.equal(replies.get(2)?.result?.tools?.length, 23);
   for (const name of ["starcanvas_submit_operation", "starcanvas_get_operation", "starcanvas_cancel_operation", "starcanvas_import_media", "starcanvas_export_task"]) assert(replies.get(2).result.tools.some(tool => tool.name === name));
   assert.equal(replies.get(2)?.result?.tools?.every((tool) => tool.name.startsWith("starcanvas_")), true);
 }
@@ -162,8 +162,28 @@ async function inspectMcp() {
     runCli(['operation','cancel',pending.request.id,'--receipt',pending.receipt]);
     const unchanged = await waitProjectRequest(runCli(['project','list']),'completed');
     assert.deepEqual(unchanged.result.projects,listing.result.projects);
+    const canvas=(action,args={})=>runCli(['canvas',action,'--json',JSON.stringify({
+      projectId:current.id, ...args, ...(action==='read'?{}:{idempotencyKey:'qa-app-canvas-'+action+'-0001'}),
+    })]);
+    const snapshot = (await waitProjectRequest(canvas('read',{scope:'structure'}),'completed')).result;
+    const operations = [
+      {op:'create',key:'brief',kind:'text',position:{x:0,y:0},fields:{text:'QA still life'}},
+      {op:'create',key:'still',kind:'image',position:{x:950,y:0},fields:{prompt:'QA mug'}},
+      {op:'connect',source:'brief',target:'still'},
+    ];
+    const preview = (await waitProjectRequest(canvas('preview',{ticketId:snapshot.ticketId,operations}),'completed')).result;
+    assert.equal(preview.counts.connected,1);
+    assert.ok(preview.nodeIdsByKey.still);
+    await waitProjectRequest(canvas('preflight',{planId:preview.planId}),'completed');
+    const apply = canvas('apply',{planId:preview.planId});
+    await waitProjectRequest(apply,'awaiting_confirmation');
+    runCli(['operation','cancel',apply.request.id,'--receipt',apply.receipt]);
+    await waitProjectRequest(apply,'cancelled');
+    const after = (await waitProjectRequest(canvas('read',{scope:'structure'}),'completed')).result;
+    assert.deepEqual(after.nodes,snapshot.nodes);
+    assert.deepEqual(after.edges,snapshot.edges);
     await inspectMcp();
-    console.log(`automation ${mode} app: status/models/tasks and MCP initialize/tools/list passed`);
+    console.log(`automation ${mode} app: projects, canvas preview/preflight/cancellation and MCP initialize/tools/list passed`);
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
     await Promise.race([
