@@ -177,6 +177,36 @@ async function inspectMcp() {
     const savedConfig=JSON.parse(await workKit.files.find(f=>f.path==='mcp.json').buffer());
     assert.deepEqual(savedConfig,connectors.connectionFor(options));
     console.log('PASS local desktop MCP, project readback, isolated Doubao skill CLI');
+    if(process.platform==='darwin'){
+      const skills=require('../electron/main/agent-skill-install.cjs');
+      const home=path.join(tempRoot,"User's 测试 $HOME");
+      const appData=path.join(home,'Library','Application Support');
+      const doubao=path.join(appData,'DoubaoWork','Default','.doubaowork','agent_mode','workspace','.user_skills');
+      fs.mkdirSync(doubao,{recursive:true});
+      fs.mkdirSync(path.join(home,'.workbuddy'));
+      const local={...options,home,appData,platform:'darwin'};
+      const targets=skills.scan(local);
+      assert.equal(targets.length,2);
+      for(const target of targets){
+        assert.deepEqual(await skills.install(local,target.id),{ok:true,reused:false});
+        const cwd=path.join(target.host==='workbuddy'?path.join(home,'.workbuddy','skills'):doubao,'starcanvas');
+        function skill(args,input){
+          const res=spawnSync('/bin/sh',['scripts/starcanvas.sh',...args],{
+            cwd,env:{HOME:home,PATH:'/usr/bin:/bin'},input,encoding:'utf8',timeout:15000});
+          assert.equal(res.status,0,res.stderr);
+          return JSON.parse(res.stdout);
+        }
+        assert.deepEqual(skill(['doctor']),healthy);
+        assert.equal(skill(['tools']).length,32);
+        const handle=skill(['call','starcanvas_list_projects']);
+        const query=()=>skill(['call','starcanvas_get_operation','-'],JSON.stringify({id:handle.request.id,receipt:handle.receipt})).request;
+        let op=query();
+        for(let i=0;op.status!=='completed'&&i<10;i++){await new Promise(r=>setTimeout(r,100));op=query();}
+        assert.deepEqual(op.result.projects,listing.result.projects);
+        assert.deepEqual(await skills.install(local,target.id),{ok:true,reused:true});
+      }
+      console.log('PASS isolated Doubao Work + WorkBuddy installers, bundled runtime, 32 tools, project readback and reuse');
+    }
     const pending = runCli(['project','create','--project',current.id,'--name','Offline QA','--request-id','qa-app-project-create-0001']);
     await waitProjectRequest(pending,'awaiting_confirmation');
     runCli(['operation','cancel',pending.request.id,'--receipt',pending.receipt]);

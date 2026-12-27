@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {pathToFileURL} from "node:url";
 import readline from "node:readline";
 import fs from "node:fs";
 import { canvasRequest, canvasTools } from './starcanvas-canvas.mjs';
@@ -86,6 +87,10 @@ function send(message) { process.stdout.write(`${JSON.stringify(message)}\n`); }
 function result(id, value) { send({ jsonrpc: "2.0", id, result: value }); }
 function error(id, code, message) { send({ jsonrpc: "2.0", id, error: { code, message } }); }
 
+// The local skill CLI reuses the same tool registry without attaching an
+// MCP transport to its standard input.
+export {tools, callTool};
+export function startMcp() {
 const lines = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 lines.on("line", async (line) => {
   if (!line.trim()) return;
@@ -122,3 +127,5 @@ lines.on("line", async (line) => {
     return error(id, -32601, `Method not found: ${method}`);
   } catch (requestError) { return error(id, -32603, String(requestError?.message || requestError)); }
 });
+}
+if (import.meta.main ?? (process.argv[1] && pathToFileURL(fs.realpathSync(process.argv[1])).href === import.meta.url)) startMcp();

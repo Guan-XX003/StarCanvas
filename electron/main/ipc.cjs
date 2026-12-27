@@ -240,6 +240,20 @@ function registerDesktopIpc() {
     if (blocked) return blocked;
     try {
       const options = agents.localOptions(app);
+      if(action==='discover'||action?.kind==='installSkill'){
+        const skills=require('./agent-skill-install.cjs');
+        // Profile roots and executable paths always come from this process.
+        const local={...options,platform:process.platform,home:app.getPath('home'),
+          appData:app.getPath('appData'),localData:process.env.LOCALAPPDATA};
+        if(process.env.STARCANVAS_ISOLATED_CANDIDATE_QA==='1'||process.env.WANJUAN_TEST_USER_DATA_PATH){
+          local.home=path.join(options.userData,'agent-test-home');
+          local.appData=path.join(local.home,'AppData');
+          local.localData=path.join(local.home,'Local');
+        }
+        if(action==='discover') return {ok:true,targets:skills.scan(local)};
+        if(!event.sender?.mainFrame || event.senderFrame!==event.sender.mainFrame) return {ok:false,stage:'missing'};
+        return await skills.install(local,action.id);
+      }
       if (action==='config') return {ok:true,config:agents.connectionFor(options)};
       if (action==='check') {
         checking ??= agents.probeConnection(options).finally(()=>{checking=undefined;});

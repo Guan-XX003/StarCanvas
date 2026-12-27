@@ -32,7 +32,7 @@ single-action desktop approval, including list requests. Library handles are
 window-local weak references. Neither raw storage keys nor file URLs are
 returned. Application library actions are owned by the renderer dispatcher.
 
-Settings > Basic exposes a trusted agent-connection IPC with four fixed actions:
+Settings > Basic exposes a trusted agent-connection IPC with fixed actions:
 copy a same-profile stdio configuration, probe status plus completed project
 listing, or save a Doubao Work skill / WorkBuddy connector ZIP after a native
 save dialog. The renderer cannot choose executables, environment or requests.
@@ -41,3 +41,11 @@ The app uses its own Electron runtime in Node mode. The standalone skill can
 also use an authorized local Node host. CLI connect prints a configuration and
 doctor checks readiness and project readability without returning receipts.
 No remote listener, automatic registration or new operation grants are added.
+
+Local skill setup adds profile discovery and single-profile installation to
+the trusted IPC. Paths are resolved again in the main process after a local
+MCP readiness check. No caller-supplied file paths or commands. A private
+SKILL.md and platform launcher use Electron in Node mode. Existing custom
+content is never replaced. CLI tools/call share the MCP registry and dispatcher.
+Completed project-list reads can record an in-memory, client-labelled timestamp
+for diagnostics only. This tag never authorizes a request or verifies identity.

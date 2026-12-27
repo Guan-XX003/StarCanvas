@@ -105,3 +105,103 @@ test('trusted IPC requires a native choice, refuses overwrites and ignores untru
   assert.equal((await call(event,'doubao')).stage,'exists');
   assert.deepEqual(fs.readFileSync(destination),agentKit('workbuddy',options));
 });
+
+const installer=require('../electron/main/agent-skill-install.cjs');
+function layout(platform='darwin'){
+  const home=fs.mkdtempSync(path.join(userData,"主目录 ' $ "))
+  const appData=path.join(home,'AppData'),localData=path.join(home,'Local');
+  return {...options,home,appData,localData,platform};
+}
+function profile(root,product,name,segment=product==='Doubao'?'.doubao':'.doubaowork') {
+  const dir=path.join(root,product,name,segment,'agent_mode','workspace','.user_skills');
+  fs.mkdirSync(dir,{recursive:true});
+  return dir;
+}
+const ready=async()=>({ok:true});
+test('macOS: choose a single profile, include embedded Work mode, pin executable paths and reuse exact files',async()=>{
+  const opts=layout();
+  const a=profile(opts.appData,'Doubao','A');
+  const b=profile(opts.appData,'DoubaoWork','B');
+  const targets=installer.scan(opts);
+  assert.equal(targets.length,2);
+  assert(!JSON.stringify(targets).includes(opts.home));
+  const id=targets.find(t=>t.label.endsWith('B')).id;
+  assert.deepEqual(await installer.install(opts,id,ready),{ok:true,reused:false});
+  assert(!fs.existsSync(path.join(a,'starcanvas')));
+  const dir=path.join(b,'starcanvas');
+  const script=path.join(dir,'scripts','starcanvas.sh');
+  const content=fs.readFileSync(script,'utf8');
+  assert(content.includes(filename));
+  assert(!content.includes(marker));
+  const before=fs.statSync(script).ino;
+  assert.deepEqual(await installer.install(opts,id,ready),{ok:true,reused:true});
+  assert.equal(fs.statSync(script).ino,before);
+  if(process.platform!=='win32'){
+    const result=spawnSync('/bin/sh',[script,'tools'],{env:{PATH:'/usr/bin:/bin'},encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(JSON.parse(result.stdout).length,32);
+  }
+  const read=()=>installer.scan(opts).find(t=>t.id===id).lastRead;
+  installer.recordRead(id,{status:'pending',result:{projects:[]}});
+  installer.recordRead(id,{status:'completed',result:{edges:[]}});
+  assert.equal(read(),0);
+  installer.recordRead(id,{status:'completed',result:{projects:[]}});
+  assert(read()>0);
+  fs.appendFileSync(script,'# user change');
+  assert.equal((await installer.install(opts,id,ready)).stage,'conflict');
+  assert(fs.readFileSync(script,'utf8').endsWith('# user change'));
+});
+test('Windows: match only known standalone roots, BOM-safe PowerShell with no policy override',async()=>{
+  const opts=layout('win32');
+  const a=profile(opts.localData,path.join('DoubaoWork','User Data'),'Default');
+  profile(opts.appData,'DoubaoWork','Default');
+  profile(opts.appData,'Doubao','Unsupported');
+  const targets=installer.scan(opts);
+  assert.equal(targets.length,2);
+  const chosen=targets.find(t=>t.label.endsWith('(Local)'));
+  assert((await installer.install(opts,chosen.id,ready)).ok);
+  const shell=fs.readFileSync(path.join(a,'starcanvas','scripts','starcanvas.ps1'),'utf8');
+  assert(shell.startsWith('\uFEFF')&&shell.includes('@args')&&!/bypass/i.test(shell));
+});
+test('WorkBuddy: no client configuration rewrite, no writes before desktop readiness or into a conflicting skill',async()=>{
+  const opts=layout();
+  const root=path.join(opts.home,'.workbuddy'),dir=path.join(root,'skills','starcanvas');
+  assert.deepEqual(installer.scan(opts),[]);
+  fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root,'mcp.json'),marker);
+  const [{id}]=installer.scan(opts);
+  assert.equal((await installer.install(opts,id,async()=>({ok:false,stage:'desktop'}))).stage,'desktop');
+  assert(!fs.existsSync(dir));
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,'SKILL.md'),'custom');
+  assert.equal((await installer.install(opts,id,ready)).stage,'conflict');
+  assert.equal(fs.readFileSync(path.join(dir,'SKILL.md'),'utf8'),'custom');
+  assert.equal(fs.readFileSync(path.join(root,'mcp.json'),'utf8'),marker);
+});
+test('reject path input, concurrent clicks, vanished profiles and symlink targets',async()=>{
+  const opts=layout();
+  for(const host of ['.trae-cn','.qoder-cn']) fs.mkdirSync(path.join(opts.home,host));
+  assert.equal((await installer.install(opts,'../other',ready)).stage,'missing');
+  const dirs=installer.scan(opts);
+  assert.equal(dirs.length,2);
+  const id=dirs[0].id;
+  const first=installer.install(opts,id,ready);
+  assert.equal((await installer.install(opts,id,ready)).stage,'busy');
+  assert((await first).ok);
+  const qoder=path.join(opts.home,'.qoder-cn');
+  const removed=await installer.install(opts,dirs[1].id,async()=>{
+    fs.renameSync(qoder,qoder+'.moved');return {ok:true};
+  });
+  assert.equal(removed.stage,'missing');
+  fs.symlinkSync(qoder+'.moved',qoder,'junction');
+  assert.equal(installer.scan(opts).length,1);
+  assert(!fs.existsSync(path.join(qoder,'skills')));
+});
+test('skill CLI shares actual schemas and fails closed for unknown or incomplete calls',()=>{
+  const tools=JSON.parse(cli('tools').stdout);
+  assert.equal(tools.length,32);
+  assert(tools.includes('starcanvas_canvas_preview'));
+  assert(JSON.parse(cli('tools','starcanvas_canvas_preview').stdout).inputSchema.required.includes('projectId'));
+  assert.equal(cli('call','other_shell_command').status,1);
+  assert.equal(cli('call','starcanvas_canvas_preview').status,1);
+});

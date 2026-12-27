@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { projectRequest, starcanvasRequest, waitForStarCanvasTask } from "./starcanvas-client.mjs";
 import { normalizeTianjiAutomationPayload } from "./starcanvas-tianji-input.mjs";
 
-const usage = "用法：doctor | connect | status | canvas read|place|preview|apply|undo|preflight|generate|workflow|resume|resources|favorite|rename|backup|backups|restore --json <JSON or -> | project list | project create --project <current> --name <name> --request-id <key> | project open --project <current> --target <id> --request-id <key> | models | tasks | image generate | video generate | tianji generate | media import --type image|video|audio --source <path-or-url> | task get|wait|cancel|export | operation submit --json '<request>' | operation get|cancel <id> --receipt <receipt>";
+const usage = "用法：tools [name] | call <name> [-] | doctor | connect | status | canvas read|place|preview|apply|undo|preflight|generate|workflow|resume|resources|favorite|rename|backup|backups|restore --json <JSON or -> | project list | project create --project <current> --name <name> --request-id <key> | project open --project <current> --target <id> --request-id <key> | models | tasks | image generate | video generate | tianji generate | media import --type image|video|audio --source <path-or-url> | task get|wait|cancel|export | operation submit --json '<request>' | operation get|cancel <id> --receipt <receipt>";
 const fail = (error) => { console.error(JSON.stringify({ok:false,code:error?.code||'CLI_ERROR',error:String(error?.message||error),...(error?.permission?{permission:error.permission}:{}),...(error?.idempotencyKey?{idempotencyKey:error.idempotencyKey}:{})})); process.exitCode = 1; };
 const option = (args, name, fallback = "") => { const i = args.indexOf(name); return i >= 0 ? String(args[i + 1] || fallback) : fallback; };
 const options = (args, name) => args.flatMap((value, index) => value === name && args[index + 1] ? [String(args[index + 1])] : []);
@@ -44,6 +44,22 @@ try {
       params[field]=args[i+1];
     }
     print(await projectRequest(subcommand,params));
+  }
+  else if (command==='tools'||command==='call') {
+    const {tools,callTool}=await import('./starcanvas-mcp.mjs');
+    const tool=tools.find(item=>item.name===subcommand);
+    if(command==='tools' && !args.length && (!subcommand||tool)) {
+      print(tool||tools.map(item=>item.name));
+    } else if(command==='call' && tool && (!args.length || (args.length===1 && args[0]==='-'))) {
+      const input=args.length?JSON.parse(fs.readFileSync(0,'utf8')):{};
+      const schema=tool.inputSchema;
+      if(!input || typeof input!=='object'||Array.isArray(input)||
+        (schema.required||[]).some(k=>!Object.hasOwn(input,k)) ||
+        (schema.additionalProperties===false && Object.keys(input).some(k=>!Object.hasOwn(schema.properties||{},k)))) {
+        throw Error('请按照 tools 返回的输入定义提供 JSON 对象');
+      }
+      print(await callTool(subcommand,input));
+    } else throw Error(usage);
   }
   else if (command === 'connect') {
     // Local JSON snippet only. Do not import the host environment or credentials.
