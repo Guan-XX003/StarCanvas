@@ -1,5 +1,47 @@
 # StarCanvas CLI / MCP 自动化
 
+## 开发分支预览 · 从新建项目到取回图片
+
+使用同一分支的桌面应用和客户端。正式版 1.5.0 没有下列三个项目快捷工具。
+启动桌面应用后，支持本地标准输入输出（stdio）的 MCP 客户端可用 Node.js
+运行 `bin/starcanvas-mcp.mjs` 的绝对路径。无需将模型密钥交给智能体或开放公网端口。
+先用 `tools/list` 确认工具可用。命令行与 MCP 走相同的本机授权流程。
+
+| 操作 | MCP 工具 | 参数 |
+| --- | --- | --- |
+| 列出项目 | `starcanvas_list_projects` | 空对象，返回 ID 和当前标记，隐藏项目名称 |
+| 新建并切换 | `starcanvas_create_project` | `projectId`、`name`（1 至 80 字符）、`idempotencyKey` |
+| 打开已有项目 | `starcanvas_open_project` | `projectId`、`targetId`、`idempotencyKey` |
+
+1. `project list` 也返回回执。用 `starcanvas_get_operation` 或下方查询命令读取
+   `request.status`。完成后，从 `request.result.projects` 找到 `active=true` 的 ID。
+2. 用当前 ID 提交新建或切换。每一步单独查询，等待用户在应用中确认。
+   只有 `completed` 才读取 `request.result.projectId` 作为下一步的当前 ID。
+   项目已切换或列表已变更时，重新读取状态，不覆盖用户刚做的修改。
+3. 用 `starcanvas_list_models` 查看图片模型，选好模型再调用 `starcanvas_generate_image`。
+   付费生成单独确认。查询生成回执后，用返回的任务标识调用 `starcanvas_wait_task`。
+   任务成功后，通过 `starcanvas_export_task` 申请保存，另行确认后查询导出回执。
+   项目创建本身不会启动生成或导出。
+
+以下是分步示例，替换大写占位符。每个新写操作使用不同的 16 至 160 位请求编号
+（建议 UUID）。回执仅留在本机，可经环境变量传入查询命令。结果不明时先查原回执，
+不要更换编号重试。旧版若返回不支持，请更新应用与客户端。
+
+```sh
+node bin/starcanvas.mjs project list
+# 在当前进程环境中设好该步骤的 STARCANVAS_OPERATION_RECEIPT 后查询
+node bin/starcanvas.mjs operation get REQUEST_ID
+node bin/starcanvas.mjs project create --project CURRENT_ID --name '春日海报' --request-id CREATE_REQUEST_UUID
+# 查询新建回执后，使用新项目的 ID
+node bin/starcanvas.mjs models
+node bin/starcanvas.mjs image generate --project NEW_ID --model IMAGE_MODEL --prompt '春日海报' --request-id IMAGE_REQUEST_UUID
+# 查询生成回执，再等待任务结束
+node bin/starcanvas.mjs task wait TASK_ID
+node bin/starcanvas.mjs task export TASK_ID --project NEW_ID --request-id EXPORT_REQUEST_UUID
+# 导出获批并完成后，可切回原项目
+node bin/starcanvas.mjs project open --project NEW_ID --target CURRENT_ID --request-id OPEN_REQUEST_UUID
+```
+
 ## 1.5.0：独立桌面助手与匹配 CLI / MCP
 
 1.5.0 新增可弹出、置顶和收回画布的桌面助手。它与画布共用会话及操作授权，

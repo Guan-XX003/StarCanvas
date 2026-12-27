@@ -3134,6 +3134,18 @@ Suno 音乐生成`,
   };
   useEffect(()=>{publishRelayVerification(assistantTasksAvailable?globalTasks:[]);},[assistantTasksAvailable,globalTasks]);
   useApplicationOperations({projectId:activeProjectId,projects,canvasRef:assistantCanvasControllerRef,taskRecords:assistantTasksAvailable?globalTasks:null,localActions:{
+    projectState:()=>({
+      ready:isReady && projectHydratedRef.current && isPluginEnv,
+      storage:globalThis.chrome?.storage?.local,
+      activate(id, created) {
+        if(created) {
+          setProjects(previous=>[...previous,created]);
+          setNewProjectIds(previous=>[...previous,id]);
+        }
+        setActiveProjectId(id);
+        setProjectMenuOpen(false);
+      },
+    }),
     readState:()=>({ready:isReady,settingsReady:settingsHydratedRef.current,theme:normalizeThemeMode(themeMode),language:appLanguage,autoDownload:autoDownloadGeneratedResults,activeView,activeSettingsTab}),
     applyPreference:applyAssistantPreference,navigate:navigateAssistantLocal,canNavigate:canNavigateAssistantLocal,
   }});

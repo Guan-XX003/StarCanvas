@@ -4,7 +4,7 @@ import {parseApplicationLocalArguments} from './application-local-contract.mjs';
 import {applicationTaskIdentifier} from './application-task-data.mjs';
 import {parseApplicationMediaImport,applicationReferenceId} from './application-media-contract.mjs';
 export {APPLICATION_OPERATION_RESULT_CODES,applicationOperationErrorCode} from '../../bin/application-operation-protocol.mjs';
-const implemented=new Set(['app.status','app.preferences.read','app.preferences.set','app.navigate','models.list','tasks.list','tasks.get','tasks.cancel','media.export','media.import','media.reference.release','projects.list','canvas.read','canvas.read.release','canvas.plan.release','canvas.plan.preview','canvas.plan.apply','canvas.plan.undo','canvas.plan.generate','canvas.generation.preflight','generation.image','generation.video','generation.tianji']);
+const implemented=new Set(['app.status','app.preferences.read','app.preferences.set','app.navigate','models.list','tasks.list','tasks.get','tasks.cancel','media.export','media.import','media.reference.release','projects.list','projects.create','projects.open','canvas.read','canvas.read.release','canvas.plan.release','canvas.plan.preview','canvas.plan.apply','canvas.plan.undo','canvas.plan.generate','canvas.generation.preflight','generation.image','generation.video','generation.tianji']);
 export const applicationOperationActor=owner=>typeof owner==='string'&&/^[-A-Za-z0-9_:.[\]]{1,160}$/.test(owner)?'internal:'+owner:(()=>{throw new ApplicationOperationError('OPERATION_INVALID_AUTHORITY');})();
 export const isApplicationOperationActor=actor=>actor==='external'||typeof actor==='string'&&/^internal:[-A-Za-z0-9_:.[\]]{1,160}$/.test(actor);
 const fail=code=>{throw new ApplicationOperationError(code);};
@@ -23,9 +23,16 @@ export function parseApplicationOperationRequest(input){
  if(!implemented.has(input.operation))fail('OPERATION_UNSUPPORTED');
  const operation=applicationOperation(input.operation).id,key=token(input.idempotencyKey),projectId=input.projectId===undefined||input.projectId===''?'':token(input.projectId,512);
  if(key.length<16)fail('OPERATION_INVALID_REQUEST');
- if((operation.startsWith('canvas.')||operation.startsWith('generation.')||operation.startsWith('media.')||['tasks.cancel','app.preferences.set','app.navigate'].includes(operation))&&!projectId)fail('OPERATION_INVALID_REQUEST');
+ if((operation.startsWith('canvas.')||operation.startsWith('generation.')||operation.startsWith('media.')||['tasks.cancel','app.preferences.set','app.navigate','projects.create','projects.open'].includes(operation))&&!projectId)fail('OPERATION_INVALID_REQUEST');
  const a=input.arguments??{};let args={};
  if(operation.startsWith('app.preferences.')||operation==='app.navigate')args=parseApplicationLocalArguments(operation,a);
+ else if(operation==='projects.create'){
+  exact(a,['name']);
+  if(typeof a.name!=='string'||!a.name.trim()||a.name.length>80||/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(a.name))fail('OPERATION_INVALID_REQUEST');
+  args={name:a.name.trim()};
+ }else if(operation==='projects.open'){
+  exact(a,['targetId']);args={targetId:token(a.targetId,512)};
+ }
  else if(operation==='media.import')args=parseApplicationMediaImport(a);
  else if(operation==='media.reference.release'){exact(a,['referenceId']);args={referenceId:applicationReferenceId(a.referenceId)};}
  else if(operation.startsWith('generation.'))args=parseApplicationGeneration(operation,a);
@@ -51,4 +58,4 @@ export function parseApplicationOperationRequest(input){
  return result;
 }
 export function applicationOperationNeedsApproval(request){return applicationOperation(request.operation).permission!=='read'||request.operation==='canvas.read'&&request.arguments.includeContent===true;}
-export function applicationOperationRequiresSelection(operation){return ['canvas.plan.apply','canvas.plan.undo','canvas.plan.generate','tasks.cancel','media.export','media.import','app.preferences.set','app.navigate'].includes(operation)||operation.startsWith('generation.');}
+export function applicationOperationRequiresSelection(operation){return ['canvas.plan.apply','canvas.plan.undo','canvas.plan.generate','tasks.cancel','media.export','media.import','app.preferences.set','app.navigate','projects.create','projects.open'].includes(operation)||operation.startsWith('generation.');}

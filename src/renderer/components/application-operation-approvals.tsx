@@ -72,6 +72,12 @@ export function ApplicationOperationApprovals({projectId,projects,language,onVie
      <dl>{['current','value'].map(field=><div key={field}><dt>{field==='current'?c.current:c.requested}</dt><dd>{r.review.preference.kind==='autoDownload'?(r.review.preference[field]?c.on:c.off):assistantPreferenceLabel(r.review.preference.kind,r.review.preference[field],language)}</dd></div>)}</dl>
      <button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.approve}</button>
     </div>}
+    {waiting&&['projects.create','projects.open'].includes(r.review?.kind)&&<>
+     <p>{r.review.kind==='projects.create'?c.createProject:c.openProject}</p>
+     <strong style={{overflowWrap:'anywhere'}}><bdi>{r.review.kind==='projects.create'?r.review.name:projects.find(p=>p.id===r.review.targetId)?.name||r.review.targetId}</bdi></strong>
+     {r.review.kind==='projects.open'&&<code>{r.review.targetId}</code>}
+     <button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.approve}</button>
+    </>}
     {waiting&&r.review?.kind==='app.navigate'&&<><p>{c.navigationNote}</p><p>{c.destination}: {assistantNavigationDestinationLabel(r.review.destination,language)}</p><button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.approve}</button></>}
     {(r.operation.startsWith('generation.')||r.operation==='canvas.plan.generate')&&r.status==='completed'&&<><p className="wj-assistant-hint">{c.pendingResult}</p><p>{c.nodeId}: <code>{r.result?.nodeId}</code></p></>}
     {r.operation==='tasks.cancel'&&r.status==='completed'&&<p className="wj-assistant-hint">{c.stopNote}</p>}

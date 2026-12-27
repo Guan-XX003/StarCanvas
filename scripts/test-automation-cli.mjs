@@ -89,6 +89,13 @@ try {
   });
   assert.equal(legacy.status, 0, legacy.stderr);
   assert.match(legacy.stdout, /StarCanvas CLI/);
+  for(const [action,extra,expected] of [['list',[],{}],['create',['--name','新项目'],{name:'新项目'}],['open',['--target','another'],{targetId:'another'}]]){
+    const result=await runCli(['project',action,...(action==='list'?[]:['--project','default','--request-id','qa-project-value-0001']),...extra],env);
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(requests.at(-1).body.operation,'projects.'+action);
+    assert.deepEqual(requests.at(-1).body.arguments,expected);
+  }
+  assert.notEqual((await runCli(['project','create','--name','only'],env)).status,0);
 } finally {
   await new Promise((resolve) => server.close(resolve));
   fs.rmSync(tempRoot, { recursive: true, force: true });

@@ -93,3 +93,67 @@ test('one-shot nonce cannot replay; post-consumption serialization or uncertain 
   const h=await service.submit('external',input('app.status'));const r=await settle(()=>service.read('external',h.request.id,h.receipt),r=>r.status==='outcome_unknown');assert(!JSON.stringify(r).includes('PRIVATE_ERROR'));
  }
 });
+
+const {prepareProjectAction}=require('../src/renderer/lib/application-project-actions.ts');
+function projectFixture(t){
+ let projects=[{id:'default',name:'PRIVATE_NAME'}],projectId='default',service,writes=0;
+ const disk={projects:structuredClone(projects),lastOpenedProjectId:projectId};
+ const storage={
+  getWithStatus:async()=>({reliable:true,values:structuredClone(disk)}),
+  set:async changes=>{writes++;Object.assign(disk,structuredClone(changes));},
+ };
+ const read=()=>({projects,projectId,storage,ready:true,activate(id,p){
+   if(p)projects=[...projects,p];
+   projectId=disk.lastOpenedProjectId=id;
+ }});
+ const actions={prepare:(op,args)=>prepareProjectAction(read,op,args)};
+ const dispatcher=createApplicationOperationDispatcher({
+  getProjectId:()=>projectId,getProjects:()=>projects,getCanvas:()=>null,getAutomation:()=>null,
+  getLocalActions:()=>actions,consume:async(id,nonce)=>service.consume(id,nonce),
+ });
+ service=createApplicationOperationService({prepare:dispatcher.prepare,commit:dispatcher.commit,release:dispatcher.release});
+ t.after(()=>{service.close();dispatcher.close();});
+ const submit=(op,args,key,current=projectId)=>service.submit('external',{operation:'projects.'+op,arguments:args,idempotencyKey:key,...(op==='list'?{}:{projectId:current})});
+ const status=(h,expected)=>settle(()=>service.read('external',h.request.id,h.receipt),r=>r.status===expected);
+ const approve=async h=>service.approve(h.request.id,(await status(h,'awaiting_confirmation')).revision);
+ return {service,read,submit,status,approve,disk,storage,get writes(){return writes;}};
+}
+test('project creation requires review, persists once, returns an active ID and supports switching back without leaking names',async t=>{
+ const f=projectFixture(t);
+ const create=()=>f.submit('create',{name:' 新画布 '},'qa-project-create-01','default');
+ const h=await create(),pending=await f.status(h,'awaiting_confirmation');
+ assert.equal(pending.permission,'projects.manage');
+ assert.equal(f.service.list()[0].review.name,'新画布');
+ assert.equal(f.writes,0); assert.equal(f.read().projectId,'default');
+ await f.approve(h);const done=await f.status(h,'completed'),id=done.result.projectId;
+ assert.equal(f.disk.projects[1].id,id);assert.equal(f.disk.projects[1].name,'新画布');
+ assert.equal(f.read().projectId,id);assert.equal((await create()).replayed,true);
+ const list=await f.status(await f.submit('list',{},'qa-project-list-0001'),'completed');
+ assert.deepEqual(list.result.projects,[{id:'default',active:false},{id,active:true}]);
+ assert.doesNotMatch(JSON.stringify([pending,done,list]),/PRIVATE_NAME|新画布/);
+ const open=await f.submit('open',{targetId:'default'},'qa-project-open-0001');
+ await f.approve(open);assert.equal((await f.status(open,'completed')).result.projectId,'default');
+ assert.equal(f.disk.lastOpenedProjectId,'default');assert.equal(f.writes,1);
+});
+test('missing target, stale approval, unreliable storage and changed project index cannot create or replace projects',async t=>{
+ const f=projectFixture(t);
+ await f.status(await f.submit('open',{targetId:'missing'},'qa-project-open-0002'),'failed');
+ for(const mode of ['changed','offline','stale']){
+  const h=await f.submit('create',{name:'QA'},'qa-project-create-'+mode);
+  await f.status(h,'awaiting_confirmation');
+  if(mode==='changed')f.disk.projects[0].name='external edit';
+  if(mode==='offline')f.storage.getWithStatus=async()=>({reliable:false});
+  if(mode==='stale')f.read().activate('elsewhere');
+  await f.approve(h);
+  const failed=await f.status(h,'failed');
+  assert.equal(failed.code,mode==='stale'?'PLAN_STALE':'OPERATION_STATE_CHANGED');
+ }
+ assert.equal(f.writes,0);
+});
+test('project operations reject unsafe names, missing project bindings and extra arguments',async()=>{
+ const {parseApplicationOperationRequest:parse}=await import('../electron/shared/application-operation-contract.mjs');
+ for(const args of [{name:' '},{name:'x\n'},{name:'a'.repeat(81)},{name:'a',confirmed:true},{name:'a',path:'ignored'}])
+  assert.throws(()=>parse({...input('projects.create',args),projectId:'default'}));
+ assert.throws(()=>parse(input('projects.create',{name:'QA'})));
+ assert.throws(()=>parse({...input('projects.open',{targetId:'../folder'}),projectId:'default'}));
+});

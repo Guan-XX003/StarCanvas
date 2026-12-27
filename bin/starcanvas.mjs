@@ -2,10 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { starcanvasRequest, waitForStarCanvasTask } from "./starcanvas-client.mjs";
+import { projectRequest, starcanvasRequest, waitForStarCanvasTask } from "./starcanvas-client.mjs";
 import { normalizeTianjiAutomationPayload } from "./starcanvas-tianji-input.mjs";
 
-const usage = "用法：status | models | tasks | image generate | video generate | tianji generate | media import --type image|video|audio --source <path-or-url> | task get|wait|cancel|export | operation submit --json '<request>' | operation get|cancel <id> --receipt <receipt>";
+const usage = "用法：status | project list | project create --project <current> --name <name> --request-id <key> | project open --project <current> --target <id> --request-id <key> | models | tasks | image generate | video generate | tianji generate | media import --type image|video|audio --source <path-or-url> | task get|wait|cancel|export | operation submit --json '<request>' | operation get|cancel <id> --receipt <receipt>";
 const fail = (error) => { console.error(JSON.stringify({ok:false,code:error?.code||'CLI_ERROR',error:String(error?.message||error),...(error?.permission?{permission:error.permission}:{}),...(error?.idempotencyKey?{idempotencyKey:error.idempotencyKey}:{})})); process.exitCode = 1; };
 const option = (args, name, fallback = "") => { const i = args.indexOf(name); return i >= 0 ? String(args[i + 1] || fallback) : fallback; };
 const options = (args, name) => args.flatMap((value, index) => value === name && args[index + 1] ? [String(args[index + 1])] : []);
@@ -26,6 +26,16 @@ try {
   const referenceIds=requiredOptions(args,'--reference-id'),generationReferences=referenceIds.length?{references:referenceIds}:{};
   if (["--help", "-h", "help"].includes(command)) console.log(`StarCanvas CLI\n${usage}`);
   else if (["--version", "-v", "version"].includes(command)) console.log(cliVersion);
+  else if (command === 'project') {
+    const fields=new Map([['--project','projectId'],['--name','name'],['--target','targetId'],['--request-id','idempotencyKey']]);
+    const params={};
+    for(let i=0;i<args.length;i+=2){
+      const field=fields.get(args[i]);
+      if(!field || field in params || !args[i+1] || args[i+1].startsWith('--')) throw Error(usage);
+      params[field]=args[i+1];
+    }
+    print(await projectRequest(subcommand,params));
+  }
   else if (command === "status") print(await starcanvasRequest("GET", "/v1/status"));
   else if (command === "models") print(await starcanvasRequest("GET", "/v1/models"));
   else if (command === "tasks") print(await starcanvasRequest("GET", "/v1/tasks"));

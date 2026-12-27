@@ -116,7 +116,7 @@ async function inspectMcp() {
   if (!exit) { mcp.kill("SIGTERM"); throw new Error("MCP shutdown unconfirmed"); }
   assert.equal(exit.code,0);
   assert.equal(replies.get(1)?.result?.serverInfo?.name, "starcanvas");
-  assert.equal(replies.get(2)?.result?.tools?.length, 14);
+  assert.equal(replies.get(2)?.result?.tools?.length, 17);
   for (const name of ["starcanvas_submit_operation", "starcanvas_get_operation", "starcanvas_cancel_operation", "starcanvas_import_media", "starcanvas_export_task"]) assert(replies.get(2).result.tools.some(tool => tool.name === name));
   assert.equal(replies.get(2)?.result?.tools?.every((tool) => tool.name.startsWith("starcanvas_")), true);
 }
@@ -145,6 +145,23 @@ async function inspectMcp() {
       assert.equal(denied.permission, "media.export");
       assert.equal(fs.existsSync(mediaRoot), false, "未获应用端确认时不能借旧测试入口写入媒体");
     }
+    const waitProjectRequest = async (handle, expected) => {
+      for(let i=0;i<30;i++){
+        const {request}=runCli(['operation','get',handle.request.id,'--receipt',handle.receipt]);
+        if(request.status===expected)return request;
+        if(request.status==='failed')throw Error(request.code);
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      throw Error('Project request timeout');
+    };
+    const listing = await waitProjectRequest(runCli(['project','list']),'completed');
+    const current = listing.result.projects.find(p=>p.active);
+    assert.ok(current);
+    const pending = runCli(['project','create','--project',current.id,'--name','Offline QA','--request-id','qa-app-project-create-0001']);
+    await waitProjectRequest(pending,'awaiting_confirmation');
+    runCli(['operation','cancel',pending.request.id,'--receipt',pending.receipt]);
+    const unchanged = await waitProjectRequest(runCli(['project','list']),'completed');
+    assert.deepEqual(unchanged.result.projects,listing.result.projects);
     await inspectMcp();
     console.log(`automation ${mode} app: status/models/tasks and MCP initialize/tools/list passed`);
   } finally {

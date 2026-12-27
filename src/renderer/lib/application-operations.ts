@@ -50,7 +50,7 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
   if(reservations.size+referenceCommits.size>=64||tickets.size>=64||plans.size>=32)fail('OPERATION_LIMIT');
   const request=parseApplicationOperationRequest(input),{operation,projectId,arguments:a}=request;
   const r:Reservation={actor,request,expiresAt,selectionVersion:ownerScope(actor,request,selectionVersion)};let review:any={kind:'metadata'};
-  if(operation.startsWith('app.preferences.')||operation==='app.navigate'){
+  if(operation.startsWith('app.preferences.')||operation==='app.navigate'||operation==='projects.create'||operation==='projects.open'){
    r.localActions=getLocalActions();if(!r.localActions)fail('OPERATION_CONFIGURATION_REQUIRED');
    if(projectId&&getProjectId()!==projectId)fail('PLAN_STALE');
    r.localPlan=r.localActions.prepare(operation,a);review=r.localPlan.review;
@@ -161,7 +161,7 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
   if(operation==='media.import'||operation==='media.reference.release'){if(operation==='media.import'&&getProjectId()!==projectId)fail('PLAN_STALE');return {ready:true};}
   if(r.exportPlan){const guard=()=>{if(closed||getTaskExporter()!==r.taskExporter||getProjectId()!==projectId)fail('PLAN_STALE');ownerScope(r.actor,r.request,r.selectionVersion);};return r.exportPlan.commit(guard);}
   if(r.localPlan){
-   const guard=()=>{if(closed||getLocalActions()!==r.localActions||projectId&&getProjectId()!==projectId)fail('PLAN_STALE');ownerScope(r.actor,r.request,r.selectionVersion);};
+   const guard=()=>{if(closed||now()>=r.expiresAt||getLocalActions()!==r.localActions||projectId&&getProjectId()!==projectId)fail('PLAN_STALE');ownerScope(r.actor,r.request,r.selectionVersion);};
    return r.localPlan.commit(guard);
   }
   if(operation.startsWith('generation.')){

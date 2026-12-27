@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import readline from "node:readline";
 import fs from "node:fs";
-import { starcanvasRequest, waitForStarCanvasTask } from "./starcanvas-client.mjs";
+import { projectRequest, starcanvasRequest, waitForStarCanvasTask } from "./starcanvas-client.mjs";
 import { normalizeTianjiAutomationPayload } from "./starcanvas-tianji-input.mjs";
 
 // Deliberately support the tested legacy stdio lifecycle, not arbitrary future
@@ -13,7 +13,7 @@ if (!/^\d+\.\d+\.\d+$/.test(serverVersion)) throw new Error("MCP_PACKAGE_VERSION
 let initializationOffered = false, initialized = false;
 
 const tools = [
-  {name:'starcanvas_submit_operation',description:'提交结构化应用操作。画布修改、节点文字分享、基础设置和页面导航需要 App 内确认；返回 request 与私有 receipt，用于查询或取消，不表示已执行。保留同一 idempotencyKey 可恢复重复提交结果。',inputSchema:{type:'object',required:['operation','idempotencyKey'],properties:{operation:{type:'string',enum:['app.status','app.preferences.read','app.preferences.set','app.navigate','models.list','tasks.list','tasks.get','tasks.cancel','generation.image','generation.video','generation.tianji','projects.list','canvas.read','canvas.read.release','canvas.plan.release','canvas.plan.preview','canvas.plan.apply','canvas.plan.undo','canvas.generation.preflight']},projectId:{type:'string'},arguments:{type:'object',description:'preferences.read: {}；preferences.set: kind=theme|language|autoDownload,value（只支持基础枚举/布尔值）；app.navigate: destination=canvas|resources|agents|workspace|settings|account|appearance|api|models|generation；canvas.read: scope=selected|structure, includeContent=false；preview: ticketId,proposal；apply/undo/preflight: planId；tasks.get: id。修改设置及导航须提供 projectId。'},idempotencyKey:{type:'string',minLength:16,maxLength:160}},additionalProperties:false}},
+  {name:'starcanvas_submit_operation',description:'提交结构化应用操作。画布修改、节点文字分享、基础设置和页面导航需要 App 内确认；返回 request 与私有 receipt，用于查询或取消，不表示已执行。保留同一 idempotencyKey 可恢复重复提交结果。',inputSchema:{type:'object',required:['operation','idempotencyKey'],properties:{operation:{type:'string',enum:['app.status','app.preferences.read','app.preferences.set','app.navigate','models.list','tasks.list','tasks.get','tasks.cancel','generation.image','generation.video','generation.tianji','projects.list','projects.create','projects.open','canvas.read','canvas.read.release','canvas.plan.release','canvas.plan.preview','canvas.plan.apply','canvas.plan.undo','canvas.generation.preflight']},projectId:{type:'string'},arguments:{type:'object',description:'projects.create: name；projects.open: targetId（两者均须当前 projectId，需 App 确认）；preferences.read: {}；preferences.set: kind=theme|language|autoDownload,value（只支持基础枚举/布尔值）；app.navigate: destination=canvas|resources|agents|workspace|settings|account|appearance|api|models|generation；canvas.read: scope=selected|structure, includeContent=false；preview: ticketId,proposal；apply/undo/preflight: planId；tasks.get: id。修改设置及导航须提供 projectId。'},idempotencyKey:{type:'string',minLength:16,maxLength:160}},additionalProperties:false}},
   {name:'starcanvas_get_operation',description:'使用提交时返回的 receipt 查询操作状态和实际结果。outcome_unknown 不等于失败，不得自动重做。',inputSchema:{type:'object',required:['id','receipt'],properties:{id:{type:'string'},receipt:{type:'string'}},additionalProperties:false}},
   {name:'starcanvas_cancel_operation',description:'取消尚未执行的请求。执行开始后可能返回 OPERATION_TOO_LATE；不声称取消已发生的画布修改。',inputSchema:{type:'object',required:['id','receipt'],properties:{id:{type:'string'},receipt:{type:'string'}},additionalProperties:false}},
   { name: "starcanvas_status", description: "检查StarCanvas桌面应用是否已启动并可接受自动化任务。", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
@@ -40,10 +40,28 @@ tools.find(tool=>tool.name==='starcanvas_generate_tianji_video').inputSchema.pro
 tools.find(tool=>tool.name==='starcanvas_cancel_task').description='提交指定任务的本机停止申请，返回 request/receipt，需 App 单独确认。查询操作完成仅表示本机已请求停止，不保证上游已取消或退款。';
 for(const tool of tools)if(/^starcanvas_generate_/.test(tool.name))tool.inputSchema.properties.references={type:'array',maxItems:15,uniqueItems:true,items:{type:'string',pattern:'^reference-[a-f0-9-]{36}$'},description:'已批准导入且未过期的参考编号，按顺序使用；与当前项目/调用身份绑定。生成另需 App 确认。'};
 
+const projectTools = new Map();
+for (const [action,description,extra] of [
+  ['list','列出项目 ID 和当前项目标记，不读取项目内容。',{}],
+  ['create','申请新建并切换到空白项目，须在 App 中确认。',{name:{type:'string',minLength:1,maxLength:80}}],
+  ['open','申请切换到指定项目，须在 App 中确认。',{targetId:{type:'string',description:'从项目列表选择的目标 ID'}}],
+]) {
+  const name=action==='list'?'starcanvas_list_projects':'starcanvas_'+action+'_project';
+  const properties=action==='list'?{}:{
+    projectId:{type:'string',description:'当前活动项目 ID，不是要打开的目标'},
+    idempotencyKey:{type:'string',minLength:16,maxLength:160,description:'每次新操作用唯一编号，重试沿用原编号'},
+    ...extra,
+  };
+  projectTools.set(name,action);
+  tools.push({name,description:description+' 用返回的 request.id 和 receipt 调用 starcanvas_get_operation，等待 completed 后再使用 result。',
+    inputSchema:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}});
+}
+
 const legacyAliases = Object.fromEntries(tools.map((tool) => [tool.name.replace(/^starcanvas_/, "wanjuan_"), tool.name]));
 
 async function callTool(requestedName, args = {}) {
   const name = legacyAliases[requestedName] || requestedName;
+  if(projectTools.has(name))return projectRequest(projectTools.get(name),args);
   if(name==='starcanvas_submit_operation')return starcanvasRequest('POST','/v1/operations',args);
   if(name==='starcanvas_import_media')return starcanvasRequest('POST','/v1/media/import',args);
   if(name==='starcanvas_get_operation'||name==='starcanvas_cancel_operation')return starcanvasRequest(name==='starcanvas_get_operation'?'GET':'DELETE',`/v1/operations/${encodeURIComponent(String(args.id||''))}`,undefined,{operationReceipt:args.receipt});
