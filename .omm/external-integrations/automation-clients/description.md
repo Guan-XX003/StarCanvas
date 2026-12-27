@@ -1,6 +1,6 @@
 Local Node.js CLI and stdio MCP clients. They discover a running WanJuan desktop instance from a protected per-launch credential file, skip stale processes or ports, and call a bearer-authenticated HTTP service bound only to 127.0.0.1. The boundary exposes task status, model names, image/video submission, query, wait, and cancel; it does not expose API keys or arbitrary Electron IPC. Project discovery returns IDs and active state only. Creating or opening a project requires a current project binding, an idempotency key and a one-shot projects.manage approval in the desktop app. Generation and export require separate approvals.
 
-The CLI canvas subcommands and seven starcanvas_canvas_* MCP tools use the same
+The CLI canvas subcommands and nine starcanvas_canvas_* MCP tools use the same
 portable schema and encoder in bin/starcanvas-canvas.mjs. Read, place, preview,
 apply, preflight, generate and undo use the existing operation service. A
 preview returns alias-to-node IDs. Disconnect requires one original edge and
@@ -15,3 +15,13 @@ The planner exposes separate Seedance, speech and music editors. Video
 submission uses the existing video hook. Explicit HTTPS speech and Suno
 bindings use canvas-sound-generation.ts with one-shot execution, a private
 connection, local review, cancellation and project-scoped task updates.
+
+The main-process canvas-workflow coordinator accepts external run and resume
+intents through the existing operation service. It shares the caller key
+namespace, compiles a new-node DAG and serializes normal guarded project,
+read, preview, apply, generate and export requests. Child approvals stay in
+the App. An internal renderer observation checks the frozen plan inputs,
+task submission ID, project, node and result readiness before advancing.
+Only a recorded failure permits a revision-bound, newly approved retry.
+Expired, invalidated, rejected and ambiguous runs never schedule more work.
+The volatile parent receipt and all steps share a ten-minute upper bound.

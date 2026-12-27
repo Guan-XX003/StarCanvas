@@ -19,6 +19,13 @@ const referenceTw={...inputTw,referenceNote:'本次單獨確認才允許將以�
 export const applicationOperationCopy=(language:string)=>({stopRequested:['en','en-US'].includes(language)?'Stop requested locally':language==='zh-TW'?'已請求本機停止':'已请求本机停止',...(['en','en-US'].includes(language)?{...en,...paidEn,...localEn,...exportEn,...referenceEn}:language==='zh-TW'?{...tw,...paidTw,...localTw,...exportTw,...referenceTw}:{...cn,...paidCn,...localCn,...exportCn,...referenceCn}),check:['en','en-US'].includes(language)?'Check result':language==='zh-TW'?'核對執行結果':'核对执行结果',unknownNote:['en','en-US'].includes(language)?'Closing this review does not confirm cancellation of a submitted operation. It will not be retried automatically.':language==='zh-TW'?'收起此預覽不代表已取消提交的操作，也不會自動重試。':'收起此预览不代表已取消提交的操作，也不会自动重试。'});
 export function applicationWorkflowStepCopy(language:string,workflow:any){
  const step=workflow?.stepIndex,total=workflow?.totalSteps,stage=workflow?.stage;
+ if(workflow?.canvas&&Number.isSafeInteger(step)&&Number.isSafeInteger(total)&&step>0&&step<=total&&total<=26){
+  const names={project:['创建项目','建立專案','Create project'],apply:['搭建画布','建立畫布','Build canvas'],generate:['确认生成','確認產生','Confirm generation'],export:['导出结果','匯出結果','Export result']};
+  if(!Object.hasOwn(names,stage))return '';
+  const i=language==='zh-TW'?1:['en','en-US'].includes(language)?2:0;
+  return ['工作流','工作流程','Workflow'][i]+' '+step+' / '+total+' · '+names[stage][i]+
+   (stage==='generate'&&workflow.attempt>1?[' · 重试可能再次扣费',' · 重試可能再次扣費',' · Retry may incur another charge'][i]:'');
+ }
  if(!Number.isSafeInteger(step)||!Number.isSafeInteger(total)||step<1||total<2||total>16||step>total||!['import','generation'].includes(stage)||(stage==='generation')!==(step===total))return '';
  if(['en','en-US'].includes(language))return `Step ${step} of ${total} · ${stage==='import'?'Import reference only':'Confirm generation separately'}`;
  if(language==='zh-TW')return `第 ${step} / ${total} 步 · ${stage==='import'?'僅匯入參考素材':'單獨確認生成'}`;

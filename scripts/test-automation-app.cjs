@@ -116,7 +116,7 @@ async function inspectMcp() {
   if (!exit) { mcp.kill("SIGTERM"); throw new Error("MCP shutdown unconfirmed"); }
   assert.equal(exit.code,0);
   assert.equal(replies.get(1)?.result?.serverInfo?.name, "starcanvas");
-  assert.equal(replies.get(2)?.result?.tools?.length, 24);
+  assert.equal(replies.get(2)?.result?.tools?.length, 26);
   for (const name of ["starcanvas_submit_operation", "starcanvas_get_operation", "starcanvas_cancel_operation", "starcanvas_import_media", "starcanvas_export_task"]) assert(replies.get(2).result.tools.some(tool => tool.name === name));
   assert.equal(replies.get(2)?.result?.tools?.every((tool) => tool.name.startsWith("starcanvas_")), true);
 }
@@ -188,6 +188,12 @@ async function inspectMcp() {
     await waitProjectRequest(apply,'awaiting_confirmation');
     runCli(['operation','cancel',apply.request.id,'--receipt',apply.receipt]);
     await waitProjectRequest(apply,'cancelled');
+    const workflow=canvas('workflow',{operations,targets:['clip','voice','score'],exports:['clip']});
+    const waiting=await waitProjectRequest(workflow,'awaiting_confirmation');
+    assert.equal(waiting.workflow.stage,'apply');
+    assert.deepEqual(waiting.workflow.order,['still','clip','voice','score']);
+    runCli(['operation','cancel',workflow.request.id,'--receipt',workflow.receipt]);
+    await waitProjectRequest(workflow,'cancelled');
     const after = (await waitProjectRequest(canvas('read',{scope:'structure'}),'completed')).result;
     assert.deepEqual(after.nodes,snapshot.nodes);
     assert.deepEqual(after.edges,snapshot.edges);

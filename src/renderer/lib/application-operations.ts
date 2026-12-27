@@ -2,6 +2,7 @@ import {parseApplicationOperationRequest,applicationOperationErrorCode,isApplica
 import {applicationOperationMetadata} from '../../../electron/shared/application-operation-policy.mjs';
 import {applicationMediaImportReview,applicationReferenceMetadata} from '../../../electron/shared/application-media-contract.mjs';
 import {applicationTianjiPortraitMetadata} from './application-tianji-portraits';
+import {inspectCanvasWorkflow} from './canvas-workflow-check';
 import {validGenerationSubmissionId} from '../../../electron/shared/assistant-generation-task.mjs';
 import type {createCanvasPlanController} from './canvas-operation-plan';
 
@@ -14,12 +15,13 @@ const fail=(code:string):never=>{throw Object.assign(new Error(code),{code});};
  * canvas owner and consumes a main-owned one-shot grant immediately beforehand.
  * Resources and nonces are volatile and never saved in project/chat documents.
  */
-export function createApplicationOperationDispatcher({getProjectId,getProjects,getCanvas,getAutomation,consume,getInternalScope=()=>null,getLocalActions=()=>null,getTaskReader=()=>null,getTaskExporter=()=>null,now=Date.now}:{
+export function createApplicationOperationDispatcher({getProjectId,getProjects,getCanvas,getAutomation,consume,getInternalScope=()=>null,getLocalActions=()=>null,getTaskReader=()=>null,getWorkflowRecords=()=>[],getTaskExporter=()=>null,now=Date.now}:{
  getProjectId:()=>string;getProjects:()=>{id:string}[];getCanvas:()=>Canvas|null;
  getAutomation:()=>any;consume:(requestId:string,nonce:string)=>Promise<any>;now?:()=>number;
  getInternalScope?:(owner:string)=>{owner:string;selected:boolean;selectionVersion:number;projectId:string}|null;
  getLocalActions?:()=>any;
  getTaskReader?:()=>any;
+ getWorkflowRecords?:()=>any[];
  getTaskExporter?:()=>any;
 }) {
  const tickets=new Map<string,Resource>(),plans=new Map<string,Resource>(),reservations=new Map<string,Reservation>(),referenceCommits=new Map<string,Reservation>();
@@ -224,7 +226,12 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
  }
  async function envelope(action:()=>unknown){try{return {ok:true,value:await action()};}catch(error){return {ok:false,code:applicationOperationErrorCode(error)};}}
  return {prepare,commit,completeGeneration,release,
-  bridge:{prepare:(value:any)=>envelope(()=>prepare(value)),commit:(value:any)=>envelope(()=>commit(value)),completeGeneration:(value:any)=>envelope(()=>completeGeneration(value)),release:(value:any)=>envelope(()=>release(value)),activeProject:()=>envelope(()=>getProjectId())},
+  bridge:{workflowCheck:(input:any)=>envelope(()=>{
+   prune();
+   const {planId,projectId,nodeId}=input;
+   const p=resource(plans,planId,'external',projectId);
+   return inspectCanvasWorkflow(input,p.api.workflowNodes(planId,nodeId),getWorkflowRecords());
+  }),prepare:(value:any)=>envelope(()=>prepare(value)),commit:(value:any)=>envelope(()=>commit(value)),completeGeneration:(value:any)=>envelope(()=>completeGeneration(value)),release:(value:any)=>envelope(()=>release(value)),activeProject:()=>envelope(()=>getProjectId())},
   close(){closed=true;for(const id of [...reservations.keys(),...referenceCommits.keys()])release({requestId:id});for(const [id,r]of tickets)r.api.discard(id);for(const [id,r]of plans)r.api.discardPreview(id);tickets.clear();plans.clear();},
  };
 }

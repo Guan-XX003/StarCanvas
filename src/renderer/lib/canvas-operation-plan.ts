@@ -136,7 +136,18 @@ function cyclic(edges:PlanEdge[]) {
 }
 
 type Ticket = {id:string;signature:string;capSignature:string;environmentSignature:string;environmentTracking?:boolean;environmentInvalid?:boolean;projectId:string;instanceId:string;nodeIds:Set<string>;expires:number;invalid:boolean};
-type Prepared = {id:string;ticket:Ticket;proposal:CanvasPlanProposal;affectedNodeIds:string[];signature:string;before:CanvasPlanState;after:CanvasPlanState;status:'preview'|'applied'|'undone'|'expired';undoInvalid?:boolean;result?:any};
+// Keep the accepted input graph by value. An adapter may reuse the exact
+// arrays handed to commit, so comparing with p.after itself is insufficient.
+function workflowSignature(state:CanvasPlanState,affected:string[],referenceIds:string[]){
+ const ids=new Set(affected),references=new Set(referenceIds);
+ const keys=['prompt','voice','instructions','tags','title','instrumental','customMode','speed','responseFormat','selectedSeconds','selectedResolution','size','selectedAspectRatio','selectedVideoQuality','imageSize','aspectRatio','imageResolution','imageSizeMode','videoParameterMode','seedanceMode'];
+ return stable({
+  inputs:state.nodes.filter(n=>ids.has(n.id)).map(n=>[n.id,n.type,planModel(n),...keys.map(k=>n.data[k]),
+   n.type==='textNode'?n.data.text:undefined,references.has(n.id)?[n.data.imageUrl,n.data.videoUrl,n.data.audioUrl]:undefined]),
+  edges:state.edges.filter(e=>ids.has(e.target)).map(e=>[e.id,e.source,e.target,e.sourceHandle,e.targetHandle]),
+ });
+}
+type Prepared = {id:string;workflowSignature:string;referenceIds:string[];ticket:Ticket;proposal:CanvasPlanProposal;affectedNodeIds:string[];signature:string;before:CanvasPlanState;after:CanvasPlanState;status:'preview'|'applied'|'undone'|'expired';undoInvalid?:boolean;result?:any};
 function copyValue(value:any,depth=0):any {
  if(depth>30)fail('PLAN_STATE_UNAVAILABLE');
  if(Array.isArray(value))return value.map(v=>copyValue(v,depth+1));
@@ -280,7 +291,8 @@ export function createCanvasPlanController(adapter:CanvasPlanAdapter) {
   }
   const after={...before,nodes,edges};
   const affectedNodeIds=[...new Set(proposal.operations.flatMap(op=>op.op==='create'||op.op==='reference'?[resolve(op.key)]:(op.op==='connect'||op.op==='disconnect')?[resolve(op.source),resolve(op.target)]:[resolve(op.node)]))];
-  const plan:Prepared={id,ticket:ticket!,proposal,affectedNodeIds,signature:canvasPlanStateSignature(after),before,after,status:'preview'};plans.set(id,plan);
+  const referenceIds=proposal.operations.flatMap(op=>op.op==='reference'?[resolve(op.key)]:[]);
+  const plan:Prepared={id,referenceIds,workflowSignature:workflowSignature(after,affectedNodeIds,referenceIds),ticket:ticket!,proposal,affectedNodeIds,signature:canvasPlanStateSignature(after),before,after,status:'preview'};plans.set(id,plan);
   const effectiveNodes=after.nodes.filter(n=>!before.nodes.some(b=>b.id===n.id)).map(n=>({id:n.id,type:n.type,parameters:planParameters(n,Object.keys(cap[n.type||'']?.modelParameters?.[planModel(n)]||cap[n.type||'']?.parameters||{}))}));
   return {planId:id,projectId:before.projectId,status:'preview' as const,counts:{created,updated,connected,moved,references,...(disconnected?{disconnected}:{})},nodeIdsByKey:Object.fromEntries(aliases),proposal:structuredClone(proposal),effectiveNodes,
    generationPreflight:inspectCanvasGenerationPreflight(after,affectedNodeIds,cap,adapter.apiPresence,'proposal'),expiresAt:ticket!.expires};
@@ -342,6 +354,15 @@ export function createCanvasPlanController(adapter:CanvasPlanAdapter) {
   const node=live.nodes.find(n=>n.id===nodeId);if(!node||node.data.planAudioReference||!['promptNode','videoNode','seedanceNode','audioNode','musicNode'].includes(node.type||''))fail('PLAN_NODE_UNSUPPORTED');
   return true;
  }
+ // Bind a running workflow to its reviewed topology, including all inputs.
+ // Loading, selection and media results may change as each task finishes.
+ function workflowNodes(planId:string,nodeId:string){
+  validateGenerationTarget(planId,nodeId);
+  const p=plans.get(planId)!,live=state(),ids=new Set(p.affectedNodeIds);
+  if(workflowSignature(live,p.affectedNodeIds,p.referenceIds)!==p.workflowSignature||
+    stable(live.configurationIdentity)!==p.ticket.environmentSignature)fail('PLAN_STALE');
+  return live.nodes.filter(n=>ids.has(n.id));
+ }
  function configurationSummary(){state();const value=adapter.configurationSummary?.();if(!value)fail('PLAN_STATE_UNAVAILABLE');return structuredClone(value);}
- return {capture,preview,previewMedia,execute,undo,observe,discard,discardPreview,preflight,validateRead,validateEnvironment,validateGenerationTarget,configurationSummary};
+ return {capture,preview,previewMedia,execute,undo,observe,discard,discardPreview,preflight,validateRead,validateEnvironment,validateGenerationTarget,workflowNodes,configurationSummary};
 }

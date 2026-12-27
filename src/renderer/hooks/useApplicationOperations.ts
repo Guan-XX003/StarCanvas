@@ -3,7 +3,7 @@ import {useLayoutEffect,useRef} from 'react';
 import {createApplicationOperationDispatcher} from '../lib/application-operations';
 import {sharedAssistantWorkspaceClient} from './useAssistantWorkspace';
 import {createApplicationLocalActions} from '../lib/application-local-actions';
-import {createApplicationTaskReader} from '../lib/application-task-records';
+import {applicationTaskRecordSnapshot,createApplicationTaskReader} from '../lib/application-task-records';
 import {createApplicationTaskExportPlans} from '../lib/application-task-export';
 import {wanjuanAutomationFileUrl} from '../lib/automation-result';
 
@@ -44,6 +44,7 @@ export function useApplicationOperations({projectId,projects,canvasRef,localActi
    getInternalScope:owner=>sharedAssistantWorkspaceClient().operationScope(owner),
    getLocalActions:()=>latest.current.localActions?actions:null,
    getTaskReader:()=>taskReader,
+   getWorkflowRecords:()=>applicationTaskRecordSnapshot(latest.current.taskRecords),
    getTaskExporter:()=>taskExporter,
    async consume(id,nonce){const reply=await bridge.applicationOperationConsume(id,nonce);if(!reply?.ok)throw Object.assign(new Error('Operation refused'),{code:reply?.code});return reply.value;},
   });

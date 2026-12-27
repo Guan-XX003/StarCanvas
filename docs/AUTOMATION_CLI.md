@@ -44,12 +44,14 @@ node bin/starcanvas.mjs project open --project NEW_ID --target CURRENT_ID --requ
 
 ## 开发分支预览 · 编辑画布
 
-这一版共 24 个 MCP 工具。以下 7 个快捷工具与 CLI 共用参数。请配合同分支桌面版使用。
+这一版共 26 个 MCP 工具。以下 9 个快捷工具与 CLI 共用参数。请配合同分支桌面版使用。
 CLI 形式为 `node bin/starcanvas.mjs canvas 动作 --json '-'`，从标准输入读取一个 JSON 对象。
 也可以把 `-` 换成完整 JSON 字符串。建议用标准输入传私人文案，避免写入命令历史。
 
 | MCP 工具 | CLI 动作 | 除当前 projectId 外的参数 |
 | --- | --- | --- |
+| `starcanvas_canvas_workflow` | workflow | operations、targets、idempotencyKey，可选 projectName、exports |
+| `starcanvas_canvas_resume` | resume | 原工作流 id、receipt、最新 revision、新 idempotencyKey |
 | `starcanvas_canvas_read` | read | 可选 scope，默认 selected，全部结构用 structure。includeContent 默认 false，分享文字需另行确认 |
 | `starcanvas_canvas_place` | place | ticketId、position、references（仅一个已导入的 referenceId）、idempotencyKey，需确认 |
 | `starcanvas_canvas_preview` | preview | ticketId、operations、idempotencyKey |
@@ -121,6 +123,41 @@ Seedance 系列走即梦节点，Muse 等走普通视频。旧的天玑专用工
   "references":["reference-11111111-2222-4333-8444-555555555555"]
 }
 ```
+
+## 按连线执行工作流
+
+**示例指令**　“新建陶杯短片项目，先生成窗边的陶杯图片，再把图片交给即梦制作视频，最后导出视频。”
+
+智能体负责把自然语言整理成下列结构。画布负责排序、审批和等待结果。省略 `projectName` 使用当前项目，省略 `exports` 只回填画布。示例沿用节点默认模型，实际使用前应读取当前模型与参数选项，按需填写。启动会申请真实生成，验收时可以在应用方案前取消。
+
+调用 `starcanvas_canvas_workflow`，或用 `node bin/starcanvas.mjs canvas workflow --json -` 从标准输入提供 JSON。将当前项目编号和本次请求编号替换为真实值。
+
+```json
+{
+  "projectId": "CURRENT_PROJECT_ID",
+  "projectName": "陶杯短片",
+  "idempotencyKey": "REPLACE_WITH_FRESH_UUID",
+  "operations": [
+    {"op":"create","key":"still","kind":"image","position":{"x":0,"y":0},"fields":{"prompt":"晨光下窗边的白色陶杯，素色背景"}},
+    {"op":"create","key":"clip","kind":"seedance","position":{"x":1050,"y":0},"fields":{"prompt":"固定镜头，杯口蒸汽缓缓上升"}},
+    {"op":"connect","source":"still","target":"clip"}
+  ],
+  "targets":["clip"],
+  "exports":["clip"]
+}
+```
+
+1. 保存返回的 `request.id` 和私有 `receipt`，用 `starcanvas_get_operation` 查询同一工作流。不要将回执写入公开日志。CLI 可用 `operation get ID --receipt RECEIPT`。审批和等待由桌面应用推进，智能体无需连续发起生成请求。
+2. 检查 `request.workflow.order`、`stage`、`current` 和 `completed`。示例先执行 still，再执行 clip。新建项目、应用方案、每次生成和每次导出都要在桌面端分别确认。完成后查看 `request.result.steps` 与 `request.result.exports`。导出获批后结果包含本地文件位置。
+3. 只有 `request.workflow.canResume` 为 true 时，才可申请恢复。调用 `starcanvas_canvas_resume` 或 `canvas resume --json -`，传入返回的当前 `projectId`、原工作流 `id`、`receipt`、最新数字 `revision` 及新的 `idempotencyKey`。本次只重新申请失败的节点，成功后顺序继续。重试可能再次收费。切勿在状态不明时另起工作流。
+4. 用 `starcanvas_cancel_operation` 加原编号和回执停止后续步骤。取消不会删除已创建的项目、节点或导出文件。已发送的任务可能仍在运行，需另查任务和费用。拒绝、过期、上游结果不明或画布输入冲突都会停止自动推进。
+
+**当前范围**
+
+- 每次一条工作流，最多 60 个搭建步骤、12 个生成节点，按顺序执行。总有效期最长 10 分钟，包括审批和等待。应用重启不会恢复进度，长视频可能超时。
+- 只接受 `create`、`reference`、`connect`。别名限 1 到 80 位英文字母、数字、下划线或短横线。只对新建的生成节点提交。当前项目已有素材可用 `reference` 创建引用，新项目不能跨项目引用。
+- `targets` 指定需要生成的输出别名。所有节点都须属于这些输出或其上游。共同上游仅执行一次。文本节点可提供文案，生成目标支持图片、普通视频、即梦、配音与音乐，连线受各模型和节点能力限制。
+- 可用相同原始请求与相同编号查询本次受理情况。防重复仅在当前桌面进程内有效，不涵盖上游服务自己的重试或跨重启请求。
 
 ## 1.5.0：独立桌面助手与匹配 CLI / MCP
 

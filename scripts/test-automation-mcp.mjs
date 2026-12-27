@@ -61,8 +61,17 @@ const place={projectId:'default',idempotencyKey:'qa-media-place-00001',ticketId:
 for(const [id,args] of [[20,place],[21,{...place,references:['file:///x.wav']}],[22,{...place,source:'/QA/file'}]]){
  send({jsonrpc:'2.0',id,method:'tools/call',params:{name:'starcanvas_canvas_place',arguments:args}});
 }
+const flow={projectId:'default',idempotencyKey:'qa-workflow-mcp-00001',operations:[{op:'create',kind:'image',key:'still',position:{x:0,y:0},fields:{prompt:'qa'}}],targets:['still']};
+for(const [id,args] of [[23,flow],[24,{...flow,confirmed:true}],[25,{...flow,targets:[]}]]){
+ send({jsonrpc:'2.0',id,method:'tools/call',params:{name:'starcanvas_canvas_workflow',arguments:args}});
+}
+send({jsonrpc:'2.0',id:26,method:'tools/call',params:{name:'starcanvas_canvas_resume',arguments:{projectId:'default',idempotencyKey:'qa-resume-mcp-00001',id:'flow',revision:4,receipt:'a'.repeat(64)}}});
 const deadline = Date.now() + 5000;
-while (replies.size < 22 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+while (replies.size < 26 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+for(const id of [23,26])assert.equal(replies.get(id)?.result?.isError,false);
+for(const id of [24,25])assert.equal(replies.get(id)?.result?.isError,true);
+assert.equal(requests.filter(r=>r.body?.operation==='canvas.workflow.run').length,1);
+assert.equal(requests.filter(r=>r.body?.operation==='canvas.workflow.resume').length,1);
 assert.equal(replies.get(20)?.result?.isError,false);
 for(const id of [21,22])assert.equal(replies.get(id)?.result?.isError,true);
 assert.deepEqual(requests.filter(r=>r.body?.operation==='canvas.media.place').map(r=>r.body.arguments),[{ticketId:'ticket',references:[referenceId],position:{x:30,y:40}}]);
@@ -82,7 +91,7 @@ assert.equal(requests.find(r=>r.body?.prompt==='QA raw reference').body.mode,'re
 assert.equal(replies.get(1)?.result?.serverInfo?.name, "starcanvas");
 assert.equal(replies.get(1)?.result?.serverInfo?.version,fs.readFileSync(new URL('../bin/VERSION.txt',import.meta.url),'utf8').trim());
 assert.equal(replies.get(1)?.result?.protocolVersion,'2025-06-18');
-assert.equal(replies.get(2)?.result?.tools?.length, 24);
+assert.equal(replies.get(2)?.result?.tools?.length, 26);
 assert.deepEqual(requests.find(r=>r.path==='/v1/video/generate').body.references,[referenceId]);
 const referenceTianji=requests.find(r=>r.body?.prompt==='QA typed reference').body;assert.deepEqual(referenceTianji.references,[referenceId]);assert.equal(referenceTianji.mode,'reference-media');
 assert.deepEqual(requests.find(request=>request.path==='/v1/media/import').body,{source:'/isolated/reference.png',type:'image',projectId:'QA_PROJECT',idempotencyKey:'qa-mcp-import-0001'});
