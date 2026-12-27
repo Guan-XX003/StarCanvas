@@ -18,6 +18,7 @@ import { AppGuide } from "../components/app-guide";
 import { publishRelayVerification } from "../lib/relay-verification";
 import {useAssistantConfigurationOwner} from '../hooks/useAssistantConfigurationOwner';
 import {requestAssistantConfiguration} from '../lib/assistant-chat-actions';
+import {autoConnectModels} from '../lib/auto-model-connection';
 import {buildJixinTemplateImport} from '../lib/model-connections';
 import { canvasPerfMedia } from "../lib/canvas-perf-media.mjs";
 import { useCanvasOperationPlans,commitCanvasPlanBatch } from "../hooks/useCanvasOperationPlans";
@@ -338,7 +339,7 @@ import { WanJuanSettingsSectionC } from "../components/WanJuanSettingsSectionC";
 import { WanJuanSettingsSectionB } from "../components/WanJuanSettingsSectionB";
 import { WanJuanSettingsSectionA } from "../components/WanJuanSettingsSectionA";
 import { WanJuanAccountGate } from "../components/account-gate";
-import { use_redo } from "../hooks/use_redo";
+import { useCanvasHistory } from "../hooks/useCanvasHistory";
 import { use_handleCopySelected } from "../hooks/use_handleCopySelected";
 import { use_addResource } from "../hooks/use_addResource";
 import { use_handleSeedancePortraitFile } from "../hooks/use_handleSeedancePortraitFile";
@@ -353,7 +354,6 @@ import { use_extractMem0Results } from "../hooks/use_extractMem0Results";
 import { use_moveProjectToGroup } from "../hooks/use_moveProjectToGroup";
 import { use_saveCurrentToStoredGlobalConfig } from "../hooks/use_saveCurrentToStoredGlobalConfig";
 import { use_getShortcutNodePosition } from "../hooks/use_getShortcutNodePosition";
-import { use_$e } from "../hooks/use_$e";
 import { use_handleClearUnfavorited } from "../hooks/use_handleClearUnfavorited";
 import { use_readChromeStorageSnapshot } from "../hooks/use_readChromeStorageSnapshot";
 import { use_resolveVideoRunModel } from "../hooks/use_resolveVideoRunModel";
@@ -1172,8 +1172,8 @@ function WanJuanAppCanvas({
 	}) {
   const wanjuanCanvasT = (text) =>
     globalThis.wanjuanI18nRuntime?.t?.(text, appLanguage) || text;
-  let [nodes, setNodes, onNodesChange] = useEdgesState([]),
-		    [edges, setEdges, onEdgesChange] = useNodesState(WANJUAN_STARTER_EDGES),
+  let [nodes, setNodes, onNodesChange] = useNodesState([]),
+		    [edges, setEdges, onEdgesChange] = useEdgesState(WANJUAN_STARTER_EDGES),
 		    [shouldFitView, setShouldFitView] = useState(false),
 		    [menuPosition, setMenuPosition] = useState(null),
 		    lastCanvasMenuPositionRef = useRef(null),
@@ -1250,6 +1250,7 @@ function WanJuanAppCanvas({
             const extractedFrames = type === `videoExtractNode` && withResults ? Array.from({ length: extractedFrameCount }, () => tinyPreview) : void 0;
             const data = {
               label: `压力节点 ${index + 1}`,
+              ...(options.loadingIndex === index ? {loading: true} : {}),
               expanded: !1,
               prompt: `性能测试 ${index + 1}`,
               text: `性能测试文本 ${index + 1}`,
@@ -1413,10 +1414,7 @@ function WanJuanAppCanvas({
     }, [fitView, setEdges, setNodes, setViewport]),
     useLateEffect1076({ fitView, nodes, shouldFitView, visible:canvasVisible, wrapperRef }));
   let [isVisible, setIsVisible] = useState(false),
-  [history, setHistory] = useState([]),
-  [historyIndex, setHistoryIndex] = useState(-1),
-  isRestoringRef = useRef(false),
-    historyIndexRef = useRef(-1),
+    { history, historyIndex, setHistory, undo: $e, redo } = useCanvasHistory(projectId, shouldFitView, setNodes, setEdges, nodes, edges),
     [dailyGenerationCount, setDailyGenerationCount] = useState(0),
     LoadOnceRef = useRef(false),
     assistantLoadedProjectRef = useRef(null),
@@ -1462,13 +1460,11 @@ function WanJuanAppCanvas({
     handleDelayedSelectionMenu,
   } = useCanvasContextMenu({ wrapperRef, lastCanvasMenuPositionRef, nodesRef, setMenuPosition, setResourceSubmenuOpen, setResourceSubmenuOpenAlt });
   let saveEditedVideo = useSaveEditedVideo({ projectIdRef, setNodes, setVideoEditState, showToast, videoEditState }).saveEditedVideo,
-    stopGeneration = useStopGeneration({ abortControllersRef, nodesRef, setEdges, setNodes, showToast, updateTaskList }).stopGeneration,
+    stopGeneration = useStopGeneration({ abortControllersRef, nodesRef, projectIdRef, setEdges, setNodes, showToast, updateTaskList }).stopGeneration,
     canvasStateKeyPrefix = `canvas-state-v1-`,
     desktopCanvasMirrorPrefix = `desktop-canvas-state-v1-`,
-	    canvasPersistence = useSaveCanvasState({ WanJuanStripRuntimeNodeData, canvasStateKeyPrefix, desktopCanvasMirrorPrefix, edgesRef, externalizeProjectCanvasState, historyIndexRef, isRestoringRef, localforageModule, nodesRef, projectIdRef, setHistory, setHistoryIndex, shouldFitViewRef, showToast }),
+	    canvasPersistence = useSaveCanvasState({ WanJuanStripRuntimeNodeData, canvasStateKeyPrefix, desktopCanvasMirrorPrefix, edgesRef, externalizeProjectCanvasState, localforageModule, nodesRef, projectIdRef, setHistory, shouldFitViewRef, showToast }),
       saveCanvasState = canvasPersistence.saveCanvasState,
-    $e = use_$e({ historyIndex, historyIndexRef, isRestoringRef, setEdges, setHistoryIndex, setNodes, edges, history, nodes }).$e,
-    redo = use_redo({ historyIndex, historyIndexRef, isRestoringRef, setEdges, setHistoryIndex, setNodes, edges, history, nodes }).redo,
     relinkMissingProjectAssets = useRelinkMissingAssets({ localforageModule, nodesRef, projectIdRef, saveCanvasState, setNodes }).relinkMissingProjectAssets,
     showProjectAssetCandidateDialog = useAssetCandidateDialog({}).showProjectAssetCandidateDialog,
     relinkMissingProjectAssetsFromFolder = useRelinkFromFolder({ localforageModule, nodesRef, projectIdRef, saveCanvasState, setNodes, showProjectAssetCandidateDialog }).relinkMissingProjectAssetsFromFolder;
@@ -1786,7 +1782,7 @@ function WanJuanAppCanvas({
 	  ),
 	    wanjuanHandleEdgeClick = useHandleEdgeClick({ setEdges, setMenuPosition, setNodes }).wanjuanHandleEdgeClick;
   useLateEffect1886({ menuPosition, setEdges, setNodes });
-  let autoLayout = useAutoLayout({ dagreModule, edgesRef, fitView, nodesRef, setNodes, showToast }).autoLayout,
+  let autoLayout = useAutoLayout({ dagreModule, edgesRef, fitView, setViewport, wrapperRef, nodesRef, setNodes, showToast }).autoLayout,
     groupSelectedNodes = useGroupNodes({ nodesRef, setNodes, showToast }).groupSelectedNodes,
     ungroupNode = useUngroupNode({ setNodes, showToast }).ungroupNode;
 	  let wanjuanSelectedReferenceSourcesByTarget = useSelectedRefSources({ edges, nodes, useMemo }).wanjuanSelectedReferenceSourcesByTarget,
@@ -1831,7 +1827,7 @@ function WanJuanAppCanvas({
 			    return () => { if (assistantCanvasControllerRef.current === controller) assistantCanvasControllerRef.current = null; };
 			  }, [assistantCanvasControllerRef, projectId, canvasPlans]);
 			  return (
-	    useSafeEffect18({ $e, addKeyboardNode, autoLayout, clipboardHasPastePayload, copySelectedNodes, groupSelectedNodes, handlePaste, menuPosition, nodesRef, redo, setEdges, setNodes, stopGeneration }),
+	    useSafeEffect18({ canvasVisible, projectId, $e, addKeyboardNode, autoLayout, clipboardHasPastePayload, copySelectedNodes, groupSelectedNodes, handlePaste, menuPosition, nodesRef, redo, setEdges, setNodes, stopGeneration }),
     jsxs(`div`, {
       style: {
         width: `100%`,
@@ -1881,7 +1877,7 @@ function WanJuanAppCanvas({
           onDragOver: onDragOver,
           onDrop: onDrop,
           onConnectEnd: onConnectEnd,
-          deleteKeyCode: [`Backspace`, `Delete`],
+          deleteKeyCode: canvasVisible ? [`Backspace`, `Delete`] : null,
           // The visibility-aware project-load hook owns automatic fitting.
           fitView: false,
           minZoom: 0.05,
@@ -2026,7 +2022,7 @@ function WanJuanAppCanvas({
               variant: BackgroundVariant.Dots,
               gap: 20,
               size: 1,
-              color: `#333`,
+              color: `var(--studio-dot, #333)`,
             }),
             !shouldFitView &&
             jsx(`div`, {
@@ -3112,19 +3108,21 @@ Suno 音乐生成`,
     return settingsHydratedRef.current && modelConfigurationReady && !assistantSettingsUnavailable &&
       !(enterprise?.connected === true && enterprise.mode !== `host`);
   };
+  const publishConnection = values => {
+    const setters = { apiConfigs: setApiConfigs, modelProtocolRegistry: setModelProtocolRegistry,
+      textModel: _e, drawingModel: setImageModels, videoModel: setVideoModels, seedanceModel: setSeedanceModel, audioModel: setAudioModels, ttsMusicModel: setTtsMusicModel,
+      textModelApiBindings: setTextModelApiBindings, imageModelApiBindings: setImageModelApiBindings, videoModelApiBindings: setVideoModelApiBindings, audioModelApiBindings: setAudioModelApiBindings,
+      textModelProtocolBindings: setTextModelProtocolBindings, imageModelProtocolBindings: setImageModelProtocolBindings, videoModelProtocolBindings: setVideoModelProtocolBindings, audioModelProtocolBindings: setAudioModelProtocolBindings,
+      storedGlobalConfigs: setStoredGlobalConfigs };
+    for (const [key, value] of Object.entries(values)) setters[key]?.(value);
+  };
+  const connectModels = request => autoConnectModels(apiModelSettingsWriter, request, connectionsEditable, publishConnection);
   const importModelTemplate = async (ids, channelId) => {
     if (!connectionsEditable()) throw new Error(`MODEL_SETTINGS_UNAVAILABLE`);
     const expected = apiModelSettingsWriter.configurationSnapshot();
     const result = buildJixinTemplateImport(expected, ids, channelId, crypto.randomUUID());
     if (!result.added) return result;
-    const setters = { apiConfigs: setApiConfigs, modelProtocolRegistry: setModelProtocolRegistry,
-      textModel: _e, drawingModel: setImageModels, videoModel: setVideoModels, audioModel: setAudioModels, ttsMusicModel: setTtsMusicModel,
-      textModelApiBindings: setTextModelApiBindings, imageModelApiBindings: setImageModelApiBindings, videoModelApiBindings: setVideoModelApiBindings, audioModelApiBindings: setAudioModelApiBindings,
-      textModelProtocolBindings: setTextModelProtocolBindings, imageModelProtocolBindings: setImageModelProtocolBindings, videoModelProtocolBindings: setVideoModelProtocolBindings, audioModelProtocolBindings: setAudioModelProtocolBindings,
-      storedGlobalConfigs: setStoredGlobalConfigs };
-    await apiModelSettingsWriter.commitConfigurationPatch(expected, result.patch, connectionsEditable, values => {
-      for (const [key, value] of Object.entries(values)) setters[key]?.(value);
-    });
+    await apiModelSettingsWriter.commitConfigurationPatch(expected, result.patch, connectionsEditable, publishConnection);
     return result;
   };
   const configureWithAssistant = () => {
@@ -4343,7 +4341,7 @@ Suno 音乐生成`,
     }) :
     isPluginEnv ?
     jsxs(`div`, {
-      className: `flex h-screen bg-[#121212] flex-col font-sans text-gray-200`,
+      className: `wanjuan-studio flex h-screen bg-[#121212] flex-col font-sans text-gray-200`,
       children: [
         jsxs(`div`, {
 	          className: `wanjuan-app-top-nav bg-[#1c1c1c] border-b border-[#333] flex shadow-md relative z-20 flex-shrink-0`,
@@ -4434,7 +4432,8 @@ Suno 音乐生成`,
           ],
         }),
         jsxs(`div`, {
-          className: `flex-1 relative overflow-hidden bg-[#121212]`,
+          className: `wanjuan-studio-stage flex-1 relative overflow-hidden bg-[#121212]`,
+          "data-active-view": activeView,
           // overflow:clip 替代 hidden：clip 不创建滚动容器，scrollTop 恒为 0。
           // 修复任务清单展开(absolute top-full 抽屉向下溢出 17px)后反复缩放/拖动画布时，
           // 该容器被浏览器自动滚动 → 工具栏(画布压力表行)被推进顶部导航栏下方的错位 bug。
@@ -4458,7 +4457,7 @@ Suno 音乐生成`,
               themeMode: normalizeThemeMode(themeMode),
               autoDownloadGeneratedResults,
               onNavigationNotice: (message) => showToast2(message),
-              canNavigateLocal: true,
+              canNavigateLocal: true, canConnectModels: connectionsEditable(),
               canSetPreference: true,
               activeView,
               activeSettingsTab,
@@ -4468,7 +4467,7 @@ Suno 音乐生成`,
               getCanvasPlanController: (expectedProjectId) => { const controller=assistantCanvasControllerRef.current;return expectedProjectId===activeProjectId&&controller?.projectId===expectedProjectId?controller.plans:null; },
               onCanvasPlanApplied: (expectedProjectId,nodeIds) => { const controller=assistantCanvasControllerRef.current;if(expectedProjectId===activeProjectId&&controller?.projectId===expectedProjectId)controller.focusPlan(nodeIds); },
               onOpenSetup: () => { setAssistantSettingsReturn(true);setActiveSettingsTab(`api`); setActiveView(`settings`); setConfigButlerExpanded(true); setConfigButlerAgentExpanded(true); },
-              onOpenModels: () => { setAssistantSettingsReturn(true);setActiveSettingsTab(`models`); setActiveView(`settings`); },
+              onOpenModels: () => { if (connectionsEditable()) { setAssistantSettingsReturn(false); navigateAssistantLocal("models"); } },
               onOpenAgents: () => { setAssistantLegacyMode(false); setActiveView(`agents`); },
               onOpenResources: () => setActiveView(`transit`),
               onOpenCanvas: () => setActiveView(`canvas`),
@@ -4484,10 +4483,10 @@ Suno 音乐生成`,
                 return exactFailedNodeTask(globalTasks,request,expectedProjectId);
               },
             }),
-            jsx(WanJuanSettingsSectionC, { Copy, Download, FolderOpen, Maximize2, Star, Trash, activeView, chrome, copyResource, currentPage, filteredTransitResources, handleCleanInvalidResources, handleClearUnfavorited, handleRemoveTransitResource, isPluginEnv, resourceCleanupBusy, resourceFavoriteOnly, resourceSourceFilter, resourceTypeFilter, setCurrentPage, setResourceFavoriteOnly, setResourceSourceFilter, setResourceTypeFilter, setTransitGridCols, setWjResourceFullscreen, showToast2, toggleFavorite, transitGridCols, transitResourcePageSize, transitResourceTotalPages, transitResources, wanjuanUseBrokenResourceImage }),
+            jsx(WanJuanSettingsSectionC, { onReturnToCanvas: () => setActiveView(`canvas`), Copy, Download, FolderOpen, Maximize2, Star, Trash, activeView, chrome, copyResource, currentPage, filteredTransitResources, handleCleanInvalidResources, handleClearUnfavorited, handleRemoveTransitResource, isPluginEnv, resourceCleanupBusy, resourceFavoriteOnly, resourceSourceFilter, resourceTypeFilter, setCurrentPage, setResourceFavoriteOnly, setResourceSourceFilter, setResourceTypeFilter, setTransitGridCols, setWjResourceFullscreen, showToast2, toggleFavorite, transitGridCols, transitResourcePageSize, transitResourceTotalPages, transitResources, wanjuanUseBrokenResourceImage }),
             jsx(WanJuanSettingsSectionD, { modelConfigurationReady, modelConfigurationUnavailable:assistantSettingsUnavailable, assistantCanvasControllerRef, $e, Trash2, VtRenameProject, WanJuanCanvasShell, activeProjectId, activeView, addCustomNodeTemplate, addTransitResource, apiConfigs, arkTrustedAssetConfig, setArkTrustedAssetConfig, audioApiKey, audioApiUrl, audioModelApiBindings, audioModelProtocolBindings, audioModels, customPublicUploadConfig, deleteCustomNodeTemplate, edges, getUnreadSystemNotifications, globalTasks, handleDeleteProject, imageApiKey, imageApiUrl, imageCompatResolutions, imageModelApiBindings, imageModelProtocolBindings, imageModels, isOpen, layeredRunConcurrencyOptions, layeredRunMaxConcurrency, maxPollingDuration, modelProtocolRegistry, newProjectIds, openSystemNotificationPanel, pollingInterval, presetPrompts, projectGroupIds, projectGroupPanelOpen, projectGroupedSectionsAll, projectMenuOpen, projectStorageLabel, projectUngroupedAll, projects, qiniuConfig, renameProjectId, setAssistantLauncherHost, runStorageMigrationForProject, seedanceDurations, seedanceEnableWebSearch, seedanceGenerateAudio, seedanceModel, seedanceRatios, seedanceResolutions, seedanceUploadMode, seedanceVirtualPortraits, seedanceWatermark, sendToPlugin, setActiveProjectId, setIsOpen, setNewProjectGroupId, setNewProjectIds, setProjectGroupPanelOpen, setProjectMenuOpen, settingsNotificationChecking, showToast2, textApiKey, textApiUrl, textModelApiBindings, textModelProtocolBindings, textModels, tianjiSeedanceModel, tongyiWanxiangDurations, tongyiWanxiangEditModels, tongyiWanxiangImageModels, tongyiWanxiangRatios, tongyiWanxiangReferenceImageModels, tongyiWanxiangResolutions, tongyiWanxiangTextModels, tosConfig, transitResources, ttsMusicModel, updateGlobalTasks, videoApiKey, videoApiUrl, videoAspectRatios, videoDurations, videoModelApiBindings, videoModelProtocolBindings, videoModelRequestProfilesText, videoModels, videoResolutions, ConfirmRenameProject, canManualRecoverImageTask, canManuallyRefreshGlobalTask, confirmProjectGroupRename, createProjectGroup, deleteProjectGroup, editingProjectGroupId, editingProjectGroupName, groupedProjectSections, handleCreateProject, handleManualRecoverImageTask, moveProjectToGroup, newProjectGroupId, newProjectName, persistProjectGroups, projectGroupDraft, projectGroupList, projectGroupSearch, refreshGlobalTask, renameProjectGroup, renameProjectName, setEditingProjectGroupId, setEditingProjectGroupName, setNewProjectName, setProjectGroupDraft, setProjectGroupSearch, setRenameProjectId, setRenameProjectName, ungroupedProjectList }),
             jsx(WanJuanSettingsSectionA, { Trash2, activeView:activeView === `agents` && !assistantLegacyMode && typeof window.wanjuanDesktop?.assistantWorkspaceList === `function` ? `assistant-workbench` : activeView, onOpenAssistantWorkbench:() => setAssistantLegacyMode(false), addAgentReferenceFile, agentAttachmentInputRef, agentAttachments, agentComposer, agentConfigOpen, agentConversations, agentMessagesScrollRef, agentSearch, agentTheme, clearSelectedAgentConversation, createAgent, deleteSelectedAgent, duplicateSelectedAgent, filteredAgentItems, handleAgentReferenceSelection, isLightAgentTheme, renderAgentAttachmentPill, selectedAgent, selectedAgentId, selectedAgentMessages, sendAgentMessage, setAgentAttachments, setAgentComposer, setAgentConfigOpen, setAgentSearch, setSelectedAgentId, showToast2, agentModelOptions, apiConfigs, importAgentKnowledgeFile, removeAgentKnowledgeFile, textApiConfigId, textModelApiBindings, updateSelectedAgent, appLanguage }),
-            jsx(WanJuanSettingsSectionB, { connectionSettings, connectionsReady: modelConfigurationReady && !assistantSettingsUnavailable, onConfigureWithAssistant: configureWithAssistant, onImportModelTemplate: importModelTemplate, onReturnToAssistant:assistantSettingsReturn?()=>{setAssistantSettingsReturn(false);setAssistantLegacyMode(false);setActiveView(`agents`);}:undefined, modelProtocolRegistry, activeSettingsTab, arkTrustedAssetConfig, activeStoredGlobalConfigId, activeView, allAdvancedModelSettingsExpanded, audioModelSettingsExpanded, configButlerBatchModalOpen, configButlerExpanded, globalConfigPresetsExpanded, imageModelSettingsExpanded, seedanceSettingsExpanded, setActiveSettingsTab, setAllAdvancedModelSettings, setAudioModelSettingsExpanded, setConfigButlerExpanded, setGlobalConfigPresetsExpanded, setImageModelSettingsExpanded, setSeedanceSettingsExpanded, setTextModelSettingsExpanded, setTtsMusicSettingsExpanded, setVideoModelSettingsExpanded, storedGlobalConfigs, textModelSettingsExpanded, tianjiSeedanceSettingsMode, ttsMusicSettingsExpanded, updateInfo, videoModelSettingsExpanded, $e, BACKUP_MODULE_LABELS, _e, apiConfigs, appLanguage, applyConfigButlerBatchResults, applyConfigButlerResult, applyLitterboxUploadPreset, applyPerformanceProfile, applyStoredGlobalConfig, applyTianjiSeedanceSettingsMode, audioModelApiBindings, audioModels, autoDownloadGeneratedResults, backupExportSelection, cleanStorageOptimization, configButlerAgentExpanded, configButlerUseAssistant, setConfigButlerUseAssistant, configButlerApiKey, configButlerApiUrl, configButlerBatchActiveCategory, configButlerBatchItems, configButlerBatchLoading, configButlerDocUrl, configButlerLoading, configButlerResultStale, setConfigButlerResultStale, configButlerMode, configButlerModel, configButlerProtocol, configButlerResultText, configButlerTargetApiConfigId, configButlerTargetCategory, configButlerTargetModel, currentLimits, customPublicUploadConfig, customUploadConfigExpanded, dailyUsageCount, deviceId, downloadDirectory, editSeedancePortrait, enableStorageOptimization, expanded, extensionToolInstalling, extensionToolStatus, handleAddPreset, handleBackupImportFile, handleRemovePreset, handleSeedancePortraitFile, handleServerVerify, imageCompatResolutions, imageModelApiBindings, imageModels, importExtensionToolPack, installExtensionTool, layeredRunConcurrencyOptions, layeredRunMaxConcurrency, manageStorageOptimizationTrash, maxPollingDuration, membershipCode, openBackupExportDialog, performanceProfile, pollingInterval, presetPrompts, projects, purgeStorageOptimizationTrash, qiniuConfig, qiniuJsonImportOpen, qiniuJsonImportText, qiniuUploadConfigExpanded, refreshExtensionToolStatus, refreshStorageOptimizationStatus, removeSeedancePortrait, resetSeedancePortraitForm, restoreStorageOptimizationTrash, runConfigButler, runConfigButlerBatch, runNextStorageMigration, saveSeedancePortraitForm, saveStoredGlobalConfigApiDocUrl, scanStorageOptimization, seedanceDurations, seedanceEnableWebSearch, seedanceGenerateAudio, seedanceModel, seedancePortraitEditingId, seedancePortraitFileInputRef, seedancePortraitForm, seedancePortraitLibraryExpanded, seedanceRatios, seedanceResolutions, seedanceUploadMode, seedanceVirtualPortraits, seedanceWatermark, setActiveStoredGlobalConfigId, setApiConfigs, setArkTrustedAssetConfig, setAppLanguage, setAudioModelApiBindings, setAudioModels, setAutoDownloadGeneratedResults, setBackupExportSelection, setConfigButlerAgentExpanded, setConfigButlerApiKey, setConfigButlerApiUrl, setConfigButlerBatchActiveCategory, setConfigButlerBatchItems, setConfigButlerBatchModalOpen, setConfigButlerDocUrl, setConfigButlerMode, setConfigButlerModel, setConfigButlerProtocol, setConfigButlerResultText, setConfigButlerTargetApiConfigId, setConfigButlerTargetCategory, setConfigButlerTargetModel, setCustomPublicUploadConfig, setCustomUploadConfigExpanded, setDownloadDirectory, setExpanded, setImageCompatResolutions, setImageModelApiBindings, setImageModels, setLayeredRunConcurrencyOptions, setLayeredRunMaxConcurrency, setMaxPollingDuration, setMembershipCode, setPollingInterval, setQiniuConfig, setQiniuJsonImportOpen, setQiniuJsonImportText, setQiniuUploadConfigExpanded, setSeedanceDurations, setSeedanceEnableWebSearch, setSeedanceGenerateAudio, setSeedanceModel, setSeedancePortraitForm, setSeedancePortraitLibraryExpanded, setSeedanceRatios, setSeedanceResolutions, setSeedanceUploadMode, setSeedanceWatermark, setShowQiniuSecretKey, setShowTosSecretKey, setStorageOptimizationLastResult, setStorageOptimizationPaused, setStoredGlobalConfigs, setTextModelApiBindings, setThemeMode, setTianjiSeedanceModel, setTongyiWanxiangDurations, setTongyiWanxiangEditModels, setTongyiWanxiangImageModels, setTongyiWanxiangRatios, setTongyiWanxiangReferenceImageModels, setTongyiWanxiangResolutions, setTongyiWanxiangSettingsExpanded, setTongyiWanxiangTextModels, setTosConfig, setTosUploadConfigExpanded, setTtsMusicModel, setVideoAspectRatios, setVideoDurations, setVideoModelApiBindings, setVideoModels, setVideoResolutions, showQiniuSecretKey, showStorageOptimizationDetails, showToast2, showTosSecretKey, storageOptimizationBusy, storageOptimizationEnabled, storageOptimizationLastResult, storageOptimizationPaused, storageOptimizationStatus, textModelApiBindings, textModels, themeMode, tianjiSeedanceModel, tongyiWanxiangDurations, tongyiWanxiangEditModels, tongyiWanxiangImageModels, tongyiWanxiangRatios, tongyiWanxiangReferenceImageModels, tongyiWanxiangResolutions, tongyiWanxiangSettingsExpanded, tongyiWanxiangTextModels, tosConfig, tosUploadConfigExpanded, ttsMusicModel, updatePresetField, users, videoAspectRatios, videoDurations, videoModelApiBindings, videoModels, videoResolutions }),
+            jsx(WanJuanSettingsSectionB, { connectionSettings, connectionsReady: modelConfigurationReady && !assistantSettingsUnavailable, onConfigureWithAssistant: configureWithAssistant, onAutoConnect: connectModels, onReturnToCanvas: () => navigateAssistantLocal("canvas"), onImportModelTemplate: importModelTemplate, onReturnToAssistant:assistantSettingsReturn?()=>{setAssistantSettingsReturn(false);setAssistantLegacyMode(false);setActiveView(`agents`);}:undefined, modelProtocolRegistry, activeSettingsTab, arkTrustedAssetConfig, activeStoredGlobalConfigId, activeView, allAdvancedModelSettingsExpanded, audioModelSettingsExpanded, configButlerBatchModalOpen, configButlerExpanded, globalConfigPresetsExpanded, imageModelSettingsExpanded, seedanceSettingsExpanded, setActiveSettingsTab, setAllAdvancedModelSettings, setAudioModelSettingsExpanded, setConfigButlerExpanded, setGlobalConfigPresetsExpanded, setImageModelSettingsExpanded, setSeedanceSettingsExpanded, setTextModelSettingsExpanded, setTtsMusicSettingsExpanded, setVideoModelSettingsExpanded, storedGlobalConfigs, textModelSettingsExpanded, tianjiSeedanceSettingsMode, ttsMusicSettingsExpanded, updateInfo, videoModelSettingsExpanded, $e, BACKUP_MODULE_LABELS, _e, apiConfigs, appLanguage, applyConfigButlerBatchResults, applyConfigButlerResult, applyLitterboxUploadPreset, applyPerformanceProfile, applyStoredGlobalConfig, applyTianjiSeedanceSettingsMode, audioModelApiBindings, audioModels, autoDownloadGeneratedResults, backupExportSelection, cleanStorageOptimization, configButlerAgentExpanded, configButlerUseAssistant, setConfigButlerUseAssistant, configButlerApiKey, configButlerApiUrl, configButlerBatchActiveCategory, configButlerBatchItems, configButlerBatchLoading, configButlerDocUrl, configButlerLoading, configButlerResultStale, setConfigButlerResultStale, configButlerMode, configButlerModel, configButlerProtocol, configButlerResultText, configButlerTargetApiConfigId, configButlerTargetCategory, configButlerTargetModel, currentLimits, customPublicUploadConfig, customUploadConfigExpanded, dailyUsageCount, deviceId, downloadDirectory, editSeedancePortrait, enableStorageOptimization, expanded, extensionToolInstalling, extensionToolStatus, handleAddPreset, handleBackupImportFile, handleRemovePreset, handleSeedancePortraitFile, handleServerVerify, imageCompatResolutions, imageModelApiBindings, imageModels, importExtensionToolPack, installExtensionTool, layeredRunConcurrencyOptions, layeredRunMaxConcurrency, manageStorageOptimizationTrash, maxPollingDuration, membershipCode, openBackupExportDialog, performanceProfile, pollingInterval, presetPrompts, projects, purgeStorageOptimizationTrash, qiniuConfig, qiniuJsonImportOpen, qiniuJsonImportText, qiniuUploadConfigExpanded, refreshExtensionToolStatus, refreshStorageOptimizationStatus, removeSeedancePortrait, resetSeedancePortraitForm, restoreStorageOptimizationTrash, runConfigButler, runConfigButlerBatch, runNextStorageMigration, saveSeedancePortraitForm, saveStoredGlobalConfigApiDocUrl, scanStorageOptimization, seedanceDurations, seedanceEnableWebSearch, seedanceGenerateAudio, seedanceModel, seedancePortraitEditingId, seedancePortraitFileInputRef, seedancePortraitForm, seedancePortraitLibraryExpanded, seedanceRatios, seedanceResolutions, seedanceUploadMode, seedanceVirtualPortraits, seedanceWatermark, setActiveStoredGlobalConfigId, setApiConfigs, setArkTrustedAssetConfig, setAppLanguage, setAudioModelApiBindings, setAudioModels, setAutoDownloadGeneratedResults, setBackupExportSelection, setConfigButlerAgentExpanded, setConfigButlerApiKey, setConfigButlerApiUrl, setConfigButlerBatchActiveCategory, setConfigButlerBatchItems, setConfigButlerBatchModalOpen, setConfigButlerDocUrl, setConfigButlerMode, setConfigButlerModel, setConfigButlerProtocol, setConfigButlerResultText, setConfigButlerTargetApiConfigId, setConfigButlerTargetCategory, setConfigButlerTargetModel, setCustomPublicUploadConfig, setCustomUploadConfigExpanded, setDownloadDirectory, setExpanded, setImageCompatResolutions, setImageModelApiBindings, setImageModels, setLayeredRunConcurrencyOptions, setLayeredRunMaxConcurrency, setMaxPollingDuration, setMembershipCode, setPollingInterval, setQiniuConfig, setQiniuJsonImportOpen, setQiniuJsonImportText, setQiniuUploadConfigExpanded, setSeedanceDurations, setSeedanceEnableWebSearch, setSeedanceGenerateAudio, setSeedanceModel, setSeedancePortraitForm, setSeedancePortraitLibraryExpanded, setSeedanceRatios, setSeedanceResolutions, setSeedanceUploadMode, setSeedanceWatermark, setShowQiniuSecretKey, setShowTosSecretKey, setStorageOptimizationLastResult, setStorageOptimizationPaused, setStoredGlobalConfigs, setTextModelApiBindings, setThemeMode, setTianjiSeedanceModel, setTongyiWanxiangDurations, setTongyiWanxiangEditModels, setTongyiWanxiangImageModels, setTongyiWanxiangRatios, setTongyiWanxiangReferenceImageModels, setTongyiWanxiangResolutions, setTongyiWanxiangSettingsExpanded, setTongyiWanxiangTextModels, setTosConfig, setTosUploadConfigExpanded, setTtsMusicModel, setVideoAspectRatios, setVideoDurations, setVideoModelApiBindings, setVideoModels, setVideoResolutions, showQiniuSecretKey, showStorageOptimizationDetails, showToast2, showTosSecretKey, storageOptimizationBusy, storageOptimizationEnabled, storageOptimizationLastResult, storageOptimizationPaused, storageOptimizationStatus, textModelApiBindings, textModels, themeMode, tianjiSeedanceModel, tongyiWanxiangDurations, tongyiWanxiangEditModels, tongyiWanxiangImageModels, tongyiWanxiangRatios, tongyiWanxiangReferenceImageModels, tongyiWanxiangResolutions, tongyiWanxiangSettingsExpanded, tongyiWanxiangTextModels, tosConfig, tosUploadConfigExpanded, ttsMusicModel, updatePresetField, users, videoAspectRatios, videoDurations, videoModelApiBindings, videoModels, videoResolutions }),
           ],
         }),
         backupDialogState &&
@@ -4594,7 +4593,8 @@ Suno 音乐生成`,
 }),
         showToast &&
         jsx(`div`, {
-          className: `absolute top-4 left-1/2 transform -translate-x-1/2 bg-black bg-opacity-75 text-white px-4 py-2 rounded-full text-sm z-50 animate-fade-in pointer-events-none wanjuan-toast`,
+          role: `status`,
+          className: `wanjuan-studio-toast absolute top-4 left-1/2 transform -translate-x-1/2 bg-black bg-opacity-75 text-white px-4 py-2 rounded-full text-sm z-50 animate-fade-in pointer-events-none wanjuan-toast`,
           children: toastMessage,
         }),
         jsx(WanJuanAccountGate, {}),

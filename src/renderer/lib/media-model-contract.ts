@@ -1,5 +1,6 @@
 import type { ApiBindings, ApiConfig, ProtocolBindings, ProtocolConfig, ProtocolRegistry } from "./app-types";
 import { resolveModelApiBindingIdHelper, resolveModelProtocolBindingHelper } from "./model-binding";
+import { familyVideoProtocol } from './video-family-presets';
 import {resolveRelaySelection} from './relay-catalog';
 
 /** Shared by canvas controls and request builders; never infer a provider from a model label here. */
@@ -39,7 +40,12 @@ export function resolveMediaModelContract({
   const protocolName = resolveModelProtocolBindingHelper(channelBindings, model) ||
     resolveModelProtocolBindingHelper(protocolBindings, model) ||
     resolveModelProtocolBindingHelper(fallbackProtocolBindings, model);
-  const candidate: ProtocolConfig | undefined = registry?.[protocolName];
+  // Render pre-split automatic imports with the same adapter as new ones.
+  // Explicit channel and custom user protocols remain authoritative.
+  const legacy = category === "video" && /^API · multipart-video(?: \(\d+\))?$/.test(protocolName) &&
+    registry?.[protocolName]?.requestType === "multipart-video" && !resolveModelProtocolBindingHelper(channelBindings, model) &&
+    /^https:\/\/(?:jixing|relay)\.guancn\.uk(?:\/v1)?\/?$/.test(apiConfig?.url || "");
+  const candidate: ProtocolConfig | undefined = (legacy && familyVideoProtocol(model)) || registry?.[protocolName];
   const protocolCategoryMismatch = !!candidate && !!candidate.category && candidate.category !== category;
   const protocolConfigMissing = !!protocolName && !candidate;
   // Old protocol entries may omit category. A category that IS present is authoritative.

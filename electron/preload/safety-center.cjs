@@ -58,7 +58,7 @@ function renderProjectSafetyCenter(panel, info) {
     ? snapshots.map((snapshot) => {
       const summary = snapshot.summary || {};
       return `
-        <button type="button" data-snapshot-id="${snapshot.id}" class="wj-safety-row">
+        <button type="button" data-snapshot-id="${escapeProjectSafetyHtml(snapshot.id)}" class="wj-safety-row">
           <span class="wj-safety-row-main">
             <strong>${escapeProjectSafetyHtml(snapshot.projectName || snapshot.projectId)}</strong>
             <span>${escapeProjectSafetyHtml(formatProjectSafetyTime(snapshot.createdAt))}</span>
@@ -66,7 +66,7 @@ function renderProjectSafetyCenter(panel, info) {
           <span class="wj-safety-row-meta">${summary.nodes || 0} 节点 / ${summary.edges || 0} 连线 · ${escapeProjectSafetyHtml(snapshot.reason || "snapshot")}</span>
         </button>`;
     }).join("")
-    : `<div class="wj-safety-empty">当前项目暂时没有安全快照。保存一次项目后会自动生成。</div>`;
+    : `<div class="wj-safety-empty">当前项目暂时没有安全快照。</div>`;
   const optionHtml = (selectedValue) => intervalOptions.map((option) =>
     `<option value="${option.value}" ${Number(selectedValue) === option.value ? "selected" : ""}>${escapeProjectSafetyHtml(option.label)}</option>`
   ).join("");
@@ -344,6 +344,7 @@ function renderProjectSafetyCenter(panel, info) {
     </style>
       <section class="wj-safety-panel" aria-label="备份中心">
         <header class="wj-safety-head">
+          ${PROJECT_SAFETY_RUNTIME_ENABLED ? `
           <div>
             <div class="wj-safety-title">备份中心</div>
             <div class="wj-safety-path">${escapeProjectSafetyHtml(info.projectName || info.projectId)} · 自动备份${config.enabled === false ? "已关闭" : "已开启"}</div>
@@ -352,6 +353,11 @@ function renderProjectSafetyCenter(panel, info) {
             <span class="wj-safety-switch-label">${config.enabled === false ? "已关闭" : "已开启"}</span>
             <span class="wj-safety-switch-knob" aria-hidden="true"></span>
           </button>
+` : `
+          <div>
+            <div class="wj-safety-title">备份中心 · 自动备份已停用</div>
+            <div class="wj-safety-path">本版本不会定时备份或创建安全快照。请在上方勾选「画布项目」，点击「导出当前勾选项」另存备份。</div>
+          </div>`}
         </header>
         <div class="wj-safety-body">
           <div class="wj-safety-current">
@@ -359,7 +365,7 @@ function renderProjectSafetyCenter(panel, info) {
             <div class="wj-safety-stat"><span>当前连线</span><strong>${info.summary?.edges || 0}</strong></div>
             <div class="wj-safety-stat"><span>安全快照</span><strong>${snapshots.length}</strong></div>
           </div>
-          <div class="wj-safety-config">
+          ${PROJECT_SAFETY_RUNTIME_ENABLED ? `<div class="wj-safety-config">
             <div class="wj-safety-field">
               <label>当前使用项目备份时间</label>
               <select data-current-interval>${optionHtml(config.currentIntervalMs)}</select>
@@ -380,11 +386,12 @@ function renderProjectSafetyCenter(panel, info) {
               <code title="${escapeProjectSafetyHtml(info.snapshotRoot || "")}">${escapeProjectSafetyHtml(info.snapshotRoot || "")}</code>
             </div>
           </div>
+          ` : ""}
           <div class="wj-safety-list">${snapshotRows}</div>
         </div>
         <footer class="wj-safety-foot">
           <span class="wj-safety-path">最近当前项目备份：${escapeProjectSafetyHtml(formatProjectSafetyTime(info.autoBackup?.lastCurrentBackupAt))}；全项目备份：${escapeProjectSafetyHtml(formatProjectSafetyTime(info.autoBackup?.lastAllBackupAt))}</span>
-          <button type="button" class="wj-safety-action" data-run-backup>立即备份</button>
+          ${PROJECT_SAFETY_RUNTIME_ENABLED ? '<button type="button" class="wj-safety-action" data-run-backup>立即备份</button>' : ""}
         </footer>
       </section>
     `;
@@ -463,10 +470,18 @@ function applyProjectSafetyInfo(panel, info, { fade = false } = {}) {
     await refreshProjectSafetyCenter(panel);
   });
   panel.querySelector("[data-run-backup]")?.addEventListener("click", async () => {
-    await maybeRunProjectSafetyAutoBackup({ force: true });
-    await mirrorProjectSafetySnapshotsToFiles().catch((error) => console.warn("project safety snapshot mirror after backup skipped", error));
-    await refreshProjectSafetyCenter(panel);
-    window.alert("已完成当前项目、全项目轻量备份，并同步安全快照到备份地址。");
+    const start = Date.now();
+    try {
+      const result = await maybeRunProjectSafetyAutoBackup({ force: true });
+      if (!result || result.disabled) return window.alert("自动备份已停用，请使用上方的手动导出。");
+      await mirrorProjectSafetySnapshotsToFiles();
+      await refreshProjectSafetyCenter(panel);
+      const current = result.lastCurrentBackupAt >= start && result.lastCurrentBackupPath;
+      const all = result.lastAllBackupAt >= start && result.lastAllBackupPath;
+      window.alert(current && all ? "已完成当前项目和全项目轻量备份。" : "部分项目未备份，请检查备份目录并手动导出。");
+    } catch {
+      window.alert("未能确认备份完成，请检查备份目录并手动导出。");
+    }
   });
   for (const button of panel.querySelectorAll("[data-snapshot-id]")) {
     button.addEventListener("click", async () => {

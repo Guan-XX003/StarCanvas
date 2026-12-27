@@ -1,3 +1,4 @@
+import { NodeReferenceInput } from "./node-reference-input";
 /**
  * 提示词节点：多段提示词编辑、提及素材、上传参考图并向下游节点输出。（原 bundle 局部名 Ne）
  * 自 bundle 反混淆迁入，行为保持一致。
@@ -9,7 +10,7 @@ import { resolveMediaModelContract } from "../lib/media-model-contract";
 import { CANVAS_IMAGE_RESOLUTIONS, CANVAS_IMAGE_RATIOS } from "../lib/canvas-plan-capabilities";
 import localforage from "localforage";
 import { NodeResizer, Position, useNodeConnections, useNodesData, useNodesState, useReactFlow } from "@xyflow/react";
-import { ArrowUp, CircleAlert, Crop, Download, PenLine, RefreshCw, ShieldCheck, Square, Type, Upload, ZoomIn } from "lucide-react";
+import { ArrowUp, CircleAlert, Crop, Download, PenLine, RefreshCw, ShieldCheck, Square, Type, ZoomIn } from "lucide-react";
 import { WanJuanTianjiPortraitReviewIcon } from "../components/icons";
 import { WanJuanNodeHandle } from "../components/render-mode";
 import { wanjuanRenderResourcePickerHeader, wanjuanRenderResourcePreview } from "../components/resource-picker";
@@ -486,39 +487,11 @@ export const WanJuanPromptNode = reactMemo(({
                 !imageUrl &&
                 !ce &&
                 !le &&
-                jsxs(`div`, {
-                  className: `flex flex-col items-center justify-center gap-3 absolute inset-0 bg-[#151515] group-hover/image:bg-[#1a1a1a] transition-colors`,
-                  children: [
-                    jsxs(`div`, {
-                      className: `w-16 h-16 rounded-2xl bg-[#222] border-2 border-dashed border-[#333] group-hover/image:border-blue-500/50 flex flex-col items-center justify-center gap-1 cursor-pointer hover:bg-[#2a2a2a] transition-all`,
-                      onClick: (event) => {
-                        (event.stopPropagation(), fileInputRef.current?.click());
-                      },
-                      children: [
-                        jsx(Upload, {
-                          size: 20,
-                          className: `text-gray-500 group-hover/image:text-blue-500 transition-colors`,
-                        }),
-                        jsx(`span`, {
-                          className: `text-[9px] text-gray-500 font-medium`,
-                          children: `上传`,
-                        }),
-                      ],
-                    }),
-                    jsxs(`div`, {
-                      className: `flex flex-col items-center gap-1`,
-                      children: [
-                        jsx(`span`, {
-                          className: `text-gray-500 text-xs font-medium`,
-                          children: `空节点`,
-                        }),
-                        jsx(`span`, {
-                          className: `text-gray-600 text-[10px]`,
-                          children: `点击配置`,
-                        }),
-                      ],
-                    }),
-                  ],
+                jsx(NodeReferenceInput, {
+                  expanded: isExpanded,
+                  image: true,
+                  onToggle: toggleExpanded,
+                  onUpload: () => fileInputRef.current?.click(),
                 }),
                 tianjiBindingBadge,
                 arkBindingBadge,
@@ -1114,7 +1087,7 @@ export const WanJuanPromptNode = reactMemo(({
                         ],
                       }) :
                       jsxs(`div`, {
-                        className: `flex items-center bg-[#2a2a2a] rounded-full p-1 pl-3 border border-[#333] hover:border-gray-500 transition-colors cursor-pointer group/btn`,
+                        className: `wj-run-action flex items-center bg-[#2a2a2a] rounded-full p-1 pl-3 border border-[#333] hover:border-gray-500 transition-colors cursor-pointer group/btn`,
                         onClick: (event) => {
                           if (
                             (event.stopPropagation(),
@@ -1134,7 +1107,7 @@ export const WanJuanPromptNode = reactMemo(({
                             children: `生成`,
                           }),
                           jsx(`button`, {
-                            className: `bg-white text-black w-6 h-6 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors`,
+                            "aria-label": "生成", type: "button", className: `bg-white text-black w-6 h-6 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors`,
                             children: jsx(ArrowUp, {
                               size: 14,
                               strokeWidth: 3,

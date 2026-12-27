@@ -71,7 +71,7 @@ export const applyRunScopedStateUpdate = <T>(
 };
 
 export const updateTaskRunningProgress = (task: GlobalTask, progress: number) => {
-  if (task?.status === `completed` || task?.resultUrl) return task;
+  if (task?.status === `completed` || task?.resultUrl || task?.stoppedByUser || task?.supersededByNewRun) return task;
   return {
     ...task,
     status: `running` as const,
@@ -102,9 +102,10 @@ export const supersedeActiveNodeTasks = (
   tasks: GlobalTask[],
   nodeId: string,
   updatedAt = Date.now(),
+  projectId = `default`,
 ) =>
   (Array.isArray(tasks) ? tasks : []).map((task) =>
-    task?.nodeId === nodeId && isActiveGlobalTask(task)
+    task?.nodeId === nodeId && (task.projectId || `default`) === (projectId || `default`) && isActiveGlobalTask(task)
       ? {
           ...task,
           status: `failed` as const,

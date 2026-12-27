@@ -80,7 +80,7 @@ test('actual generic, Tongyi, native Ark and Tianji video senders preserve polli
   {model:'qa-json',profileName:'qa',profile:{category:'video',requestType:'json-video',submitPath:'/v1/videos',pollPath:'/v1/videos/{taskId}',__wanjuanPreferExplicitProtocol:true}},
   {model:'qa-multipart',profileName:'qa',profile:{category:'video',requestType:'multipart-video',submitPath:'/v1/videos',pollPath:'/v1/videos/{taskId}',__wanjuanPreferExplicitProtocol:true}},
   {nodeType:'tongyiWanxiangNode',model:'wan-fixture',profileName:''},
-  {model:'doubao-seedance-2-5-260628',profileName:'',apiUrl:'https://ark.cn-beijing.volces.com/api/v3',pollPayloads:[{status:'succeeded',content:{video_url:'https://fixture.invalid/result.mp4'}}]},
+  {nodeType:'seedanceNode',model:'doubao-seedance-2-5-260628',profileName:'',apiUrl:'https://ark.cn-beijing.volces.com/api/v3',pollPayloads:[{status:'succeeded',content:{video_url:'https://fixture.invalid/result.mp4'}}]},
   {nodeType:'seedanceNode',model:'fixture-model',profileName:'',tianjiMode:true,duration:5,pollPayloads:[{code:200,data:{status:'success',video_url:'https://fixture.invalid/result.mp4'}}]}
  ];
  for(const row of rows){
@@ -97,7 +97,7 @@ test('actual video upload fallbacks cannot bypass a refused scope check',async()
  for(const row of [
   {model:'qa-json',profileName:'qa',profile:{category:'video',requestType:'json-video',submitPath:'/v1/videos',pollPath:'/v1/videos/{taskId}',referenceImageMode:'url',__wanjuanPreferExplicitProtocol:true}},
   {nodeType:'tongyiWanxiangNode',model:'wan-fixture',profileName:'',nodeData:{tongyiWanxiangMode:'image-to-video'}},
-  {model:'doubao-seedance-2-5-260628',profileName:'',apiUrl:'https://ark.cn-beijing.volces.com/api/v3'},
+  {nodeType:'seedanceNode',model:'doubao-seedance-2-5-260628',profileName:'',apiUrl:'https://ark.cn-beijing.volces.com/api/v3'},
   {nodeType:'seedanceNode',model:'fixture-model',profileName:'',tianjiMode:true,tianjiGenerationMode:'reference-media'}
  ]){
   let checks=0;const e=create(stage=>{assert.equal(stage,'upload');checks++;throw error('PLAN_SESSION_CHANGED');},()=>{},row.tianjiMode?tianjiParameters({mode:'reference-media'}):undefined),run=runCase({...row,mediaKind:'image',execution:e});
@@ -128,6 +128,10 @@ test('approved Tianji model and ratio cannot be replaced by unrelated general Se
  const {describeApplicationGeneration}=require('../src/renderer/lib/application-generation.ts'),{use_createNodeAt}=require('../src/renderer/hooks/use_createNodeAt.ts');
  const args={prompt:'QA',model:'fixture-model',resolution:'720p',duration:5,aspectRatio:'16:9',mode:'text-to-video'},configuration={models:['fixture-model'],apiConfigs:[],url:'https://fixture.invalid',key:'synthetic-key',resolutions:'720p',durations:'5',ratios:'16:9',generateAudio:false,watermark:true};
  const d=describeApplicationGeneration('tianji',args,configuration),factory=use_createNodeAt({nodesRef:{current:[]},projectIdRef:{current:'QA'},tianjiSeedanceModel:'unrelated-model',seedanceRatios:'9:16',seedanceGenerateAudio:true,seedanceWatermark:false}),node=factory.prepareNodeAt('seedanceNode',{x:0,y:0},{__nodeId:'qa-controlled',...d.nodeFields});
+ // Mirror executeApprovedGeneration: only the validated fields are restored
+ // after the interactive node factory normalizes historical project data.
+ assert.equal(node.data.seedanceMode,'official');
+ node.data={...node.data,...d.nodeFields};
  const e=create(()=>{},()=>{},{kind:'tianji',...d.effectiveArguments}),run=runCase({nodeType:'seedanceNode',prompt:args.prompt,model:args.model,profileName:'',tianjiMode:true,tianjiConfig:{generateAudio:false,watermark:true},nodeData:node.data,resolution:args.resolution,duration:args.duration,ratio:args.aspectRatio,execution:e,pollPayloads:[{code:200,data:{status:'success',video_url:'https://fixture.invalid/result.mp4'}}]});
  await Promise.all([run,e.waitForSubmission(run)]);const result=await run,body=new URLSearchParams(result.requests[0].init.body);assert.equal(body.get('model_name'),args.model);assert.equal(body.get('ratio'),args.aspectRatio);assert.equal(body.get('generate_audio'),'false');assert.equal(body.get('watermark'),'true');
  assert.deepEqual(Object.fromEntries(d.requestPreview.fields.map(f=>[f.name,f.value])),Object.fromEntries(body));assert.equal(JSON.stringify(e),'{}');assert(Object.isFrozen(e.tianjiParameters()));
@@ -145,5 +149,10 @@ test('controlled Tianji generation cannot silently invoke the legacy Jixin confi
  const {WANJUAN_JIXIN_DEFAULT_API_CONFIG_ID}=require('../src/renderer/lib/jixin-catalog.ts');
  const options={nodeType:'seedanceNode',model:'fixture-model',profileName:'',tianjiMode:true,duration:5,tianjiConfig:{syncSource:'jixin'},tianjiStored:{apiConfigs:[{id:WANJUAN_JIXIN_DEFAULT_API_CONFIG_ID,url:'https://fixture.invalid',key:'JIXIN_SYNTHETIC_ONLY'}]},pollPayloads:[{code:200,data:{status:'success',video_url:'https://fixture.invalid/result.mp4'}}]};
  const e=create(()=>{},()=>{},tianjiParameters()),run=runCase({...options,execution:e});await Promise.all([run,e.waitForSubmission(run)]);const controlled=await run;assert.equal(controlled.tianjiStorageWrites.length,0);assert.equal(controlled.requests[0].init.headers.Authorization,'Bearer synthetic-key');
- const manual=await runCase(options);assert.equal(manual.tianjiStorageWrites.length,1,'existing manual sync behavior retained');assert.equal(manual.requests[0].init.headers.Authorization,'Bearer JIXIN_SYNTHETIC_ONLY');
+ const manual=await runCase(options);
+ assert.equal(manual.tianjiStorageWrites.length,0,'legacy canvas node must not overwrite configuration');
+ assert.equal(manual.requests.length,0,'legacy canvas node must not send requests');
+ assert.equal(manual.tasks.length,1);
+ assert.equal(manual.tasks[0].status,'failed');
+ assert.match(manual.node.data.errorMessage,/真人模式已停用/);
 });

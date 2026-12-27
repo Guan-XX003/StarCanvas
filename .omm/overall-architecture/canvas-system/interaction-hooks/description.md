@@ -31,3 +31,11 @@ cache and canvasGenerationApiPresence as planning. Only local default
 configuration flags and image/video model-entry counts leave the owner. Reading
 this summary creates no read ticket, proposal, node, authorization or request;
 it is not exposed as an arbitrary external CLI/MCP controller method.
+
+useCanvasHistory owns the project-scoped undo cursor and up to 15 snapshots
+as a single state. useSaveCanvasState offers only the latest committed snapshot
+while its live node and edge references still match. Re-saving an unchanged
+restored snapshot keeps redo available. Switching projects resets the history.
+Copy and paste discard old attempt identifiers and stop flags.
+
+Canvas keyboard listeners, paste and React Flow deletion are scoped to the visible canvas. A page or project switch invalidates pending keyboard clipboard checks.

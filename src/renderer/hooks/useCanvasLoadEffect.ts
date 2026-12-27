@@ -1,3 +1,4 @@
+import { normalizeCanvasSeedance } from "../lib/video-model-routing";
 /**
  * Canvas restoration, including in-memory hydration of encrypted custom configs.
  */
@@ -158,6 +159,9 @@ export function useCanvasLoadEffect(deps: UseCanvasLoadEffectDeps) {
                       nodes2.map(async (node) => {
                         let hydratedNode = await hydrateProjectAssetContainer(node),
                           taskId = hydratedNode.data?.seedanceTaskId || hydratedNode.data?.taskId;
+                        if (hydratedNode.type === "seedanceNode" && hydratedNode.data?.seedanceMode === "tianji") {
+                          hydratedNode = { ...hydratedNode, data: normalizeCanvasSeedance(hydratedNode.type, hydratedNode.data) };
+                        }
                         let activeTask = taskId ?
                           (GlobalTasks || []).find((task) => task.id === taskId) :
                           (GlobalTasks || [])

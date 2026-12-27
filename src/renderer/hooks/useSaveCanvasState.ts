@@ -2,7 +2,8 @@
  * Ordered canvas saves with encrypted custom-config snapshots before persistence.
  */
 import { useCallback, useEffect, useRef } from "react";
-import type { Ref, SetAny, Toast, WjEdge, WjNode } from "../lib/app-types";
+import { recordCanvasSnapshot, type CanvasHistory } from '../lib/canvas-history';
+import type { Ref, SetState, Toast, WjEdge, WjNode } from "../lib/app-types";
 import { createCustomConfigSnapshotCache } from '../lib/custom-node-config-cache';
 import { captureCanvasPersistenceSnapshot } from '../lib/canvas-persistence-snapshot';
 import { registerDesktopCloseParticipant } from '../lib/desktop-close';
@@ -18,13 +19,10 @@ interface UseSaveCanvasStateDeps {
   desktopCanvasMirrorPrefix: any;
   edgesRef: Ref<WjEdge[]>;
   externalizeProjectCanvasState: any;
-  historyIndexRef: Ref;
-  isRestoringRef: Ref;
   localforageModule: any;
   nodesRef: Ref<WjNode[]>;
   projectIdRef: Ref;
-  setHistory: SetAny;
-  setHistoryIndex: SetAny;
+  setHistory: SetState<CanvasHistory>;
   shouldFitViewRef: Ref;
   showToast: Toast;
 }
@@ -36,13 +34,10 @@ export function useSaveCanvasState(deps: UseSaveCanvasStateDeps) {
     desktopCanvasMirrorPrefix,
     edgesRef,
     externalizeProjectCanvasState,
-    historyIndexRef,
-    isRestoringRef,
     localforageModule,
     nodesRef,
     projectIdRef,
     setHistory,
-    setHistoryIndex,
     shouldFitViewRef,
     showToast,
   } = deps;
@@ -209,25 +204,14 @@ export function useSaveCanvasState(deps: UseSaveCanvasStateDeps) {
         }
         return {ok:false,code:'DESKTOP_CLOSE_SAVE_FAILED'};
       }
-	      isRestoringRef.current ||
-	        (setHistory((history2) => {
-	            let currentSnapshot = history2[historyIndexRef.current];
-	            if (currentSnapshot && currentSnapshot.nodes === savedNodes && currentSnapshot.edges === savedEdges) return history2;
-	            let nextHistory = history2.slice(0, historyIndexRef.current + 1);
-	            return (
-	              nextHistory.push({
-	                nodes: savedNodes,
-	                edges: savedEdges
-	              }),
-              nextHistory.length > 15 && nextHistory.shift(),
-              nextHistory
-            );
-          }),
-          setHistoryIndex((prevIndex) => {
-            let nextIndex = Math.min(prevIndex + 1, 14);
-            return ((historyIndexRef.current = nextIndex), nextIndex);
-          }));
-      return committed&&isLatest()?{ok:true,status:'committed'}:{ok:false,code:'DESKTOP_CLOSE_CHANGED'};
+      if (!committed || !isLatest()) return {ok:false,code:'DESKTOP_CLOSE_CHANGED'};
+      // Saving can finish after an undo, a project switch or a more recent edit.
+      // Never reinsert an obsolete snapshot into the active history.
+      if (shouldFitViewRef.current && projectIdRef.current === currentProjectId &&
+          nodesRef.current === savedNodes && edgesRef.current === savedEdges) {
+        setHistory(previous => recordCanvasSnapshot(previous, currentProjectId, { nodes: savedNodes, edges: savedEdges }));
+      }
+      return {ok:true,status:'committed'};
     }, []);
   const prepareClose=useCallback(async()=>{
     if(!shouldFitViewRef.current)return {ok:true};

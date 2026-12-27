@@ -1,0 +1,336 @@
+/* Shared studio surfaces. Keep the user's palette, window drag regions and canvas geometry.
+   Scope these rules to the editor because the desktop shell also hosts separate tools. */
+.wanjuan-studio {
+  --studio-base: var(--wj-bg, #161719);
+  --studio-rail: color-mix(in srgb, var(--studio-base) 55%, var(--wj-surface, #202125));
+  --studio-card: var(--wj-surface, #202125);
+  --studio-raised: var(--wj-surface-2, #27292c);
+  --studio-ink: var(--wj-text, #f6f6f6);
+  --studio-secondary: color-mix(in srgb, var(--studio-ink) 68%, var(--studio-base));
+  --studio-line: color-mix(in srgb, var(--studio-ink) 11%, transparent);
+  --studio-hover: color-mix(in srgb, var(--studio-ink) 7%, transparent);
+  --studio-chosen: color-mix(in srgb, var(--studio-ink) 12%, var(--studio-rail));
+  --studio-focus: var(--wj-accent, #3993f4);
+  --studio-dot: color-mix(in srgb, var(--studio-ink) 15%, var(--studio-base));
+  --studio-shadow: 0 3px 12px rgb(0 0 0 / .10), 0 12px 32px rgb(0 0 0 / .06);
+  --studio-radius: 16px;
+  --studio-control: 10px;
+  --studio-ease: cubic-bezier(.2,.75,.3,1);
+}
+html:is(.theme-graphite,.theme-dark) .wanjuan-studio {
+  --studio-focus: #50a4ff;
+}
+html.theme-graphite .wanjuan-studio {
+  --studio-base: #141414;
+  --studio-rail: #1a1a1a;
+  --studio-card: #212121;
+  --studio-raised: #292929;
+  --studio-ink: #f7f7f7;
+}
+/* Give all five destinations one navigation language, with a single current item
+   even when the preload-owned workspace is covering the React route. */
+html body .wanjuan-studio .wanjuan-app-top-nav {
+  background: var(--studio-rail) !important;
+  border-color: var(--studio-line) !important;
+  box-shadow: none !important;
+}
+html body .wanjuan-studio .wanjuan-app-top-nav button.wanjuan-app-nav-tab {
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  color: var(--studio-secondary) !important;
+}
+html body .wanjuan-studio .wanjuan-app-top-nav .wanjuan-app-nav-tab::after { display:none !important }
+html body .wanjuan-studio .wanjuan-app-top-nav button.wanjuan-app-nav-tab .wanjuan-app-nav-click-zone {
+  border-radius: var(--studio-control);
+  padding: 8px clamp(12px,2vw,28px);
+  margin: 12px 0 -6px;
+  line-height: 20px;
+  color: inherit !important;
+  white-space: nowrap;
+}
+html body .wanjuan-studio .wanjuan-app-top-nav button.wanjuan-app-nav-tab:hover .wanjuan-app-nav-click-zone {
+  color: var(--studio-ink) !important;
+  background: var(--studio-hover) !important;
+}
+html:not(.wanjuan-workspace-open) body .wanjuan-studio .wanjuan-app-top-nav button.wanjuan-app-nav-tab-active .wanjuan-app-nav-click-zone,
+html.wanjuan-workspace-open body .wanjuan-studio .wanjuan-app-top-nav button.wanjuan-workspace-nav-tab .wanjuan-app-nav-click-zone {
+  background: var(--studio-chosen) !important;
+  color: var(--studio-ink) !important;
+  font-weight: 600;
+}
+html:not(.wanjuan-workspace-open) .wanjuan-studio .wanjuan-app-nav-tab-active .wanjuan-app-nav-icon,
+html.wanjuan-workspace-open .wanjuan-studio .wanjuan-workspace-nav-tab .wanjuan-app-nav-icon {
+  color: var(--studio-focus) !important;
+}
+html body .wanjuan-studio :is(.wanjuan-studio-stage,[data-wanjuan-assistant-view],.wanjuan-workspace-page,
+  .wanjuan-workspace-content,.wanjuan-settings-content,.wanjuan-resource-main,.wj-assistant-workbench,.wanjuan-agent-workspace) {
+  background: var(--studio-base) !important;
+}
+html body .wanjuan-studio :is(.wanjuan-settings-sidebar,.wj-assistant-session-sidebar,.wanjuan-workspace-sidebar,
+  .wanjuan-agent-page > aside,.wanjuan-agent-page > div:first-child,.wanjuan-task-drawer-list) {
+  background: var(--studio-rail) !important;
+  border-color: var(--studio-line) !important;
+  box-shadow: none !important;
+}
+html body .wanjuan-studio :is(.wanjuan-canvas-project-toolbar,.wanjuan-resource-toolbar,.wanjuan-workspace-header,
+  .wanjuan-workspace-toolbar,.wj-assistant-drawer-head,.wanjuan-task-drawer-header) {
+  background: var(--studio-rail) !important;
+  border-color: var(--studio-line) !important;
+  box-shadow: inset 0 -1px var(--studio-line) !important;
+  column-gap: 12px;
+}
+html body .wanjuan-studio :is(.wanjuan-resource-toolbar,.wanjuan-workspace-header,.wanjuan-canvas-project-toolbar) {
+  min-height: 56px;
+  padding-inline: 18px !important;
+  border-bottom: 0 !important;
+}
+html body .wanjuan-studio :is(.wanjuan-project-actions,.wanjuan-agent-composer,.wj-assistant-composer,
+  .wanjuan-workspace-search,.wanjuan-project-combo,.wanjuan-account-avatar) {
+  background: var(--studio-card) !important;
+  border-color: var(--studio-line) !important;
+  box-shadow: none !important;
+}
+html body .wanjuan-studio .wanjuan-canvas-project-toolbar .wanjuan-project-actions {
+  background: transparent !important;
+  padding: 0 !important;
+  border-color: transparent !important;
+}
+html body .wanjuan-studio .wanjuan-task-toggle[aria-expanded="true"],
+html body .wanjuan-studio .wanjuan-project-combo[data-open="true"],
+html body .wanjuan-studio .wj-assistant-composer:focus-within {
+  border-color: var(--studio-focus) !important;
+}
+/* Switching from the full assistant must not strand its higher-z-index panel or
+   keyboard focus on top of the workspace. Keep the mounted conversation intact. */
+html.wanjuan-workspace-open .wanjuan-studio-stage > :is(.wj-assistant-workbench,[data-wanjuan-assistant-view],.wanjuan-agent-page) {
+  visibility: hidden !important;
+  interactivity: inert;
+}
+html.wanjuan-workspace-open .wanjuan-studio .wanjuan-workspace-page { z-index: 21 }
+html body .wanjuan-studio :is(.wanjuan-settings-card,.wanjuan-settings-list-card,.wanjuan-account-settings-hero,
+  .wanjuan-account-settings-band,.wanjuan-resource-card,.wanjuan-workspace-card,.wanjuan-workspace-function-card,
+  .wanjuan-task-card,.wanjuan-agent-role-card:not(.wanjuan-agent-role-card-active),.wj-assistant-composer) {
+  border-radius: var(--studio-radius) !important;
+  background: var(--studio-card) !important;
+  box-shadow: none !important;
+  border-color: var(--studio-line) !important;
+}
+html body .wanjuan-studio :is(.wanjuan-workspace-title,.wanjuan-settings-card-header h3,
+  .wanjuan-account-settings-title-row h2,.wj-assistant-heading > strong,.wanjuan-task-drawer-header > span) {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--studio-ink);
+}
+#root .wanjuan-studio :is(.wanjuan-resource-filter-group,.wj-assistant-mode-tabs,.wanjuan-workspace-tabs,
+  .wanjuan-workspace-sections,.wanjuan-workspace-segment) {
+  gap: 3px;
+  padding: 4px !important;
+  border-radius: 13px !important;
+  background: var(--studio-base) !important;
+  border-color: var(--studio-line) !important;
+  box-shadow: none !important;
+}
+#root .wanjuan-studio .wanjuan-studio-stage :is(.wanjuan-resource-filter-group,.wj-assistant-mode-tabs,.wanjuan-workspace-tabs,
+  .wanjuan-workspace-sections,.wanjuan-workspace-segment) button:not(:disabled) {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--studio-secondary) !important;
+  -webkit-text-fill-color: currentColor !important;
+  border-radius: var(--studio-control) !important;
+  white-space: nowrap;
+}
+#root .wanjuan-studio .wanjuan-studio-stage :is(.wanjuan-resource-filter-group,.wj-assistant-mode-tabs,.wanjuan-workspace-tabs,
+  .wanjuan-workspace-sections,.wanjuan-workspace-segment) button:not(:disabled):hover {
+  background: var(--studio-hover) !important;
+  color: var(--studio-ink) !important;
+}
+#root .wanjuan-studio .wanjuan-studio-stage :is(.wanjuan-resource-filter-group,.wj-assistant-mode-tabs,.wanjuan-workspace-tabs,
+  .wanjuan-workspace-sections,.wanjuan-workspace-segment) button:is([aria-pressed="true"],.is-active):not(:disabled),
+#root .wanjuan-studio .wanjuan-settings-sidebar button.wanjuan-settings-nav-item-active,
+#root .wanjuan-studio .wanjuan-workspace-group.is-active:not(.is-online,.is-error),
+html body .wanjuan-studio .wj-assistant-drawer .wj-assistant-session-item[aria-current="true"] {
+  background: var(--studio-chosen) !important;
+  color: var(--studio-ink) !important;
+  -webkit-text-fill-color: currentColor !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  font-weight: 600 !important;
+}
+#root .wanjuan-studio .wanjuan-settings-sidebar .wanjuan-settings-nav-item.wanjuan-settings-nav-item-active svg {
+  color: var(--studio-focus) !important;
+}
+html body .wanjuan-studio .wanjuan-resource-footer {
+  padding-inline-end: 84px;
+  border-color: var(--studio-line) !important;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+html body .wanjuan-studio .wanjuan-resource-toolbar { flex-wrap: wrap; row-gap: 8px }
+html body .wanjuan-studio .wanjuan-resource-toolbar > div { min-width: max-content }
+html body .wanjuan-studio :is(.wanjuan-resource-empty,.wanjuan-resource-empty-filter,.wanjuan-workspace-empty,.wanjuan-task-drawer-empty) {
+  color: var(--studio-secondary) !important;
+  border-color: var(--studio-line) !important;
+  border-radius: var(--studio-radius);
+}
+html body .wanjuan-studio .wanjuan-resource-empty p:first-of-type { font-size:16px !important; font-weight:600; color:var(--studio-ink) !important }
+html body .wanjuan-studio .wanjuan-resource-empty p:last-of-type { font-size:13px !important; color:var(--studio-secondary) !important }
+
+#root .wanjuan-studio .wanjuan-resource-grid { background: transparent !important }
+#root .wanjuan-studio .wanjuan-resource-grid:empty { display:none }
+#root .wanjuan-studio :is(.wanjuan-resource-empty,.wanjuan-resource-empty-filter) {
+  flex: 1;
+  justify-content: center;
+  align-items: center;
+  padding-block: 32px !important;
+}
+#root .wanjuan-studio .wanjuan-empty-canvas-title {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  margin-bottom: 20px;
+}
+#root .wanjuan-studio .wanjuan-empty-canvas-title span {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--studio-ink) !important;
+}
+#root .wanjuan-studio .wanjuan-empty-canvas-title svg { color: var(--studio-focus) !important }
+#root .wanjuan-studio .wanjuan-empty-canvas-title + div { flex-wrap:wrap; justify-content:center }
+#root .wanjuan-studio .wanjuan-resource-next { margin-top: 20px; padding: 8px 18px }
+#root .wanjuan-studio :is(.wanjuan-resource-next,.wanjuan-empty-canvas-action) {
+  background:var(--studio-card) !important;
+  border:1px solid var(--studio-line) !important;
+  border-radius:12px !important;
+  color:var(--studio-ink) !important;
+  min-height:42px;
+  box-shadow:none !important;
+}
+#root .wanjuan-studio :is(.wanjuan-resource-next,.wanjuan-empty-canvas-action):hover {
+  background:var(--studio-chosen) !important;
+  border-color:var(--studio-focus) !important;
+}
+
+/* Raised controls and transient surfaces share elevation without affecting their anchors. */
+html body .wanjuan-studio :is(.wanjuan-canvas-bottom-dock,.wanjuan-canvas-dock-popover,.wanjuan-task-drawer,
+  .wanjuan-context-menu,.wanjuan-context-flyout-panel,.wanjuan-project-combo-menu,.wanjuan-project-group-dialog,
+  .wanjuan-system-notification-panel,.wanjuan-system-notification-dialog,.wanjuan-account-auth-shell,
+  .wanjuan-membership-dialog,.wanjuan-enterprise-dialog,.wj-assistant-menu,.wj-assistant-drawer:not(.wj-assistant-workbench),
+  .wanjuan-mention-picker,.wanjuan-performance-panel,.wanjuan-theme-popover) {
+  border-radius: var(--studio-radius) !important;
+  border-color: var(--studio-line) !important;
+  background: var(--studio-card) !important;
+  box-shadow: var(--studio-shadow) !important;
+}
+html body .wanjuan-studio .wanjuan-task-drawer {
+  border-radius: 0 0 0 var(--studio-radius) !important;
+  overflow: hidden;
+}
+html body .wanjuan-studio .wanjuan-canvas-bottom-dock button.wanjuan-canvas-dock-button:not(.is-active):not(:disabled) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--studio-secondary) !important;
+}
+html body .wanjuan-studio .wanjuan-canvas-bottom-dock button.wanjuan-canvas-dock-button:not(.is-active):not(:disabled):hover,
+html body .wanjuan-studio :is(.wanjuan-context-menu-item,.wanjuan-node-model-option,.wj-assistant-menu button):not(:disabled):hover {
+  background: var(--studio-hover) !important;
+  color: var(--studio-ink) !important;
+}
+html body .wanjuan-studio .wanjuan-studio-toast {
+  border: 1px solid var(--studio-line);
+  background: var(--studio-raised) !important;
+  color: var(--studio-ink) !important;
+  border-radius: var(--studio-control);
+  box-shadow: var(--studio-shadow);
+  max-width: min(80%, 560px);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+html body .wanjuan-studio :is(button,a,summary,[role="button"]):focus-visible {
+  outline: 2px solid var(--studio-focus) !important;
+  outline-offset: -2px;
+}
+html body .wanjuan-studio :is(.wanjuan-settings-content,.wanjuan-workspace-page,.wj-assistant-drawer,.wanjuan-node-config-panel)
+  :is(input:not([type=range],[type=checkbox],[type=radio]),textarea,select):focus-visible:not([aria-invalid=true]) {
+  outline: 2px solid var(--studio-focus) !important;
+  outline-offset: 1px;
+}
+/* Style the actual frames, never the React Flow positioning or hit layers. */
+#root .wanjuan-studio .react-flow { background-color: var(--studio-base) !important }
+/* The SVG grid sits below the renderer, so the pane must not paint over it. */
+#root .wanjuan-studio .react-flow__renderer { background: transparent !important }
+#root .wanjuan-studio .wanjuan-resource-footer button:disabled {
+  color: var(--studio-secondary) !important;
+  -webkit-text-fill-color: currentColor !important;
+  background: transparent !important;
+  border-color: var(--studio-line) !important;
+  cursor: not-allowed;
+}
+html body .wanjuan-studio .react-flow__background circle { fill:var(--studio-dot) !important }
+html body .wanjuan-studio .react-flow__node :is(.group\/node > .shadow-xl.border.rounded-xl,
+  .react-flow__node > .shadow-xl.border.rounded-xl,.wanjuan-custom-node-frame,.wanjuan-render-lite-frame,.wanjuan-render-shell-frame) {
+  border-radius: var(--studio-radius) !important;
+  border-color: var(--studio-line) !important;
+  background-color: var(--studio-card) !important;
+}
+html body .wanjuan-studio .react-flow__node.selected :is(.group\/node > .shadow-xl.border.rounded-xl,
+  .react-flow__node > .shadow-xl.border.rounded-xl,.wanjuan-custom-node-frame,.wanjuan-render-lite-frame,.wanjuan-render-shell-frame) {
+  border-color: var(--studio-focus) !important;
+  outline: 1px solid var(--studio-focus);
+  outline-offset: -1px;
+}
+html body .wanjuan-studio .react-flow__node .wanjuan-node-config-panel {
+  background: var(--studio-card) !important;
+  border-color: var(--studio-line) !important;
+  border-radius: var(--studio-radius) !important;
+  transition-duration: 150ms;
+}
+html:not(.wanjuan-canvas-dragging,.wanjuan-canvas-lite,.wj-perf-performance,[data-wanjuan-performance-profile=performance])
+  .wanjuan-studio .react-flow__node:not(.dragging) .group\/node > .shadow-xl.border.rounded-xl:not(.wanjuan-loading-node-frame) {
+  box-shadow: 0 3px 10px rgb(0 0 0 / .12) !important;
+}
+.wanjuan-studio .react-flow__edge {
+  --wj-edge-main: color-mix(in srgb,var(--studio-ink) 36%,var(--studio-base));
+  --wj-edge-selected: var(--studio-focus);
+  --wj-edge-active: color-mix(in srgb,var(--studio-focus) 65%,var(--studio-base));
+  --wj-edge-energy: color-mix(in srgb,var(--studio-focus) 35%,white);
+  --wj-edge-glow-filter: none;
+  --wj-edge-main-filter: none;
+  --wj-edge-selected-filter: none;
+  --wj-edge-active-filter: none;
+  --wj-edge-energy-filter: none;
+}
+.wanjuan-studio .react-flow__edge .wanjuan-flow-edge-glow { display:none }
+.wanjuan-studio .react-flow__edge .wanjuan-flow-edge-energy-flow {
+  stroke-width: 2.4;
+  stroke-dasharray: 5 33;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .wanjuan-studio :is(.wanjuan-app-nav-click-zone,.wanjuan-empty-canvas-action,.wanjuan-resource-next,.wanjuan-resource-toolbar button,.wanjuan-workspace-page button,
+    .wj-assistant-mode-tabs button,.wanjuan-settings-nav-item,.wanjuan-context-menu-item,.wanjuan-task-toggle,
+    .wanjuan-resource-card,.wanjuan-workspace-card,.wj-assistant-session-item,.wanjuan-agent-role-card) {
+    transition: background-color 150ms var(--studio-ease),border-color 150ms ease,color 120ms ease,scale 100ms ease-out !important;
+  }
+  .wanjuan-studio :is(.wanjuan-app-nav-tab:active .wanjuan-app-nav-click-zone,.wanjuan-empty-canvas-action,.wanjuan-resource-next,.wanjuan-resource-toolbar button:active,
+    .wj-assistant-mode-tabs button:active,.wanjuan-workspace-tabs button:active,.wanjuan-task-toggle:active):not(:disabled) {
+    scale: .98;
+  }
+  .wanjuan-studio :is(.wanjuan-resource-card,.wanjuan-workspace-card):hover { border-color: var(--studio-secondary) !important }
+  .wanjuan-studio :is(.wanjuan-settings-page.visible,.wanjuan-agent-page.visible,[data-wanjuan-assistant-view="transit"].visible,
+    .wj-assistant-workbench,.wanjuan-context-menu,.wanjuan-studio-toast,.wanjuan-project-combo-menu),
+  html.wanjuan-workspace-open .wanjuan-studio .wanjuan-workspace-page {
+    animation: studio-reveal 150ms var(--studio-ease);
+  }
+  @keyframes studio-reveal { from {opacity:.65} to {opacity:1} }
+}
+@media (prefers-reduced-motion:reduce) {
+  .wanjuan-studio :is(.wanjuan-app-nav-tab,.wanjuan-app-nav-click-zone,.wanjuan-empty-canvas-action,.wanjuan-resource-next,.wanjuan-resource-toolbar button,.wanjuan-workspace-page button,
+    .wj-assistant-mode-tabs button,.wanjuan-settings-nav-item,.wanjuan-context-menu-item,.wanjuan-task-toggle,.wanjuan-task-drawer,
+    .wanjuan-resource-card,.wanjuan-workspace-card,.wj-assistant-session-item,.wanjuan-agent-role-card,.wanjuan-node-config-panel,
+    .wanjuan-canvas-dock-button,.wanjuan-studio-toast,.wanjuan-context-menu,.wanjuan-project-combo-menu) {
+    transition: none !important;
+    animation: none !important;
+  }
+  .wanjuan-studio .wanjuan-flow-edge-energy-flow { display:none }
+}

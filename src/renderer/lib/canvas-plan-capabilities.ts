@@ -1,6 +1,7 @@
 /** Derive plan choices from the same configured lists/protocol contract as the
  * canvas controls. Only model IDs and parameter options leave this module.
  */
+import {isSeedanceVideo} from "./video-model-routing";
 import { WanJuanParseModelList } from './model-id';
 import { parseSeedanceList } from './model-binding';
 import { resolveMediaModelContract } from './media-model-contract';
@@ -18,6 +19,7 @@ export function canvasNodePlanCapability(node:PlanNode):CanvasPlanCapabilities[s
  if(models.length>200)throw Object.assign(new Error('PLAN_MODEL_LIMIT'),{code:'PLAN_MODEL_LIMIT'});
  const modelParameters:Record<string,Record<string,string[]>>=Object.create(null);
  for(const model of models) {
+  if(type==='videoNode'&&isSeedanceVideo(model))continue;
   if(type==='textNode'){modelParameters[model]={};continue;}
   const category=type==='promptNode'?'image':'video';
   const contract=resolveMediaModelContract({category,model,apiConfigs:d.apiConfigs,apiBindings:category==='image'?d.imageModelApiBindings:d.videoModelApiBindings,
@@ -35,7 +37,7 @@ export function canvasNodePlanCapability(node:PlanNode):CanvasPlanCapabilities[s
     videoParameterMode:protocol.parameterModeLocked===true?[inferred]:[inferred,...['ratio-quality','exact-resolution'].filter(v=>v!==inferred)],
     selectedSeconds:Array.isArray(protocol.parameterOptions?.durations)?strings(protocol.parameterOptions.durations):parseSeedanceList(d.videoDurations||'10 15'),
     selectedVideoQuality:Array.isArray(protocol.parameterOptions?.qualities)?strings(protocol.parameterOptions.qualities):['480P','720P','1080P'],
-    size:d.videoResolutions?parseSeedanceList(d.videoResolutions):CANVAS_VIDEO_SIZE_PRESETS.map(v=>v.value),
+    size:Array.isArray(protocol.parameterOptions?.sizes)?strings(protocol.parameterOptions.sizes):d.videoResolutions?parseSeedanceList(d.videoResolutions):CANVAS_VIDEO_SIZE_PRESETS.map(v=>v.value),
     selectedAspectRatio:(Array.isArray(protocol.parameterOptions?.aspectRatios)?strings(protocol.parameterOptions.aspectRatios):d.videoAspectRatios?parseSeedanceList(d.videoAspectRatios):['16:9','9:16','1:1','3:2','2:3']).map(v=>normalizeVideoAspectRatioValue(v,d.size||'1280x720')),
    };
   }

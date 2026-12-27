@@ -20,6 +20,7 @@ import {resolveRelaySelection} from '../lib/relay-catalog';
 import {relayFetchFor} from '../lib/relay-network';
 import {relayRunReceipt} from '../lib/relay-verification';
 import { WanJuanGetPreferredModel, WanJuanShouldAutoPreferredModel, WanJuanUseFavoriteModels } from "../lib/model-favorites";
+import { modelsForAudioTask } from "../lib/audio-model-routing";
 import { WanJuanSameModelId } from "../lib/model-id";
 import { buildProjectMediaFileUrl } from "../lib/resource";
 import { noteManualMediaReplacement } from "../lib/manual-media-replacement";
@@ -421,7 +422,7 @@ ${data.audioModel || ``}`)
           const category = data.modelProtocolRegistry?.[resolveModelProtocolBindingHelper(data.audioModelProtocolBindings, model)]?.category;
           return category === 'music' || category !== 'audio' && WanJuanIsMusicModel(model);
         },
-        wanJuanTtsMusicModels = wanJuanAllTtsMusicModels.filter(model => !isMusicConfigured(model)),
+        wanJuanTtsMusicModels = modelsForAudioTask(wanJuanAllTtsMusicModels.filter(model => !isMusicConfigured(model)), data, "speech"),
         wanJuanMusicModels = wanJuanAllTtsMusicModels.filter(isMusicConfigured);
       let wanJuanTtsMusicModelsForDropdown = wanJuanIsMusicNode ? wanJuanMusicModels : wanJuanTtsMusicModels,
         wanJuanEffectiveSunoModel = sunoModel || (wanJuanMusicAction === `lyrics` ? `suno_lyrics` : wanJuanMusicAction === `concat` ? `suno_concat` : ``),
@@ -522,7 +523,7 @@ ${data.audioModel || ``}`)
           }
           const fetch=relayFetchFor(imported?.config,imported?.protocol);
 		          let inputText = gatherInputText();
-			          let wanJuanAudioModelForBinding = imported?.route.model||(mode === `tts` ? ttsModel || data.audioModel || `` : wanJuanEffectiveSunoModel),
+			          let wanJuanAudioModelForBinding = imported?.route.model||(mode === `tts` ? ttsModel || wanJuanTtsMusicModels[0] || `` : wanJuanEffectiveSunoModel),
 			            wanJuanAudioConfigs = Array.isArray(data.apiConfigs) ? data.apiConfigs : [],
 			            wanJuanBoundAudioConfigId = imported?.config.id||resolveModelApiBindingIdHelper(data.audioModelApiBindings, wanJuanAudioModelForBinding, ``),
 			            wanJuanUsableAudioConfigs = wanJuanAudioConfigs.filter((item: any) => item?.url && item?.key),
@@ -530,10 +531,14 @@ ${data.audioModel || ``}`)
 			            wanJuanBoundAudioConfig = wanJuanBoundAudioConfigId && wanJuanAudioConfigs.length ?
 			            wanJuanAudioConfigs.find((config) => config.id === wanJuanBoundAudioConfigId) :
 			            null,
-			            wanJuanTtsMusicProtocolName = data.audioModelProtocolBindings?.[wanJuanAudioModelForBinding],
+			            wanJuanTtsMusicProtocolName = resolveModelProtocolBindingHelper(data.audioModelProtocolBindings, wanJuanAudioModelForBinding),
 			            wanJuanTtsMusicProtocolProfile = imported?.protocol||data.modelProtocolRegistry?.[wanJuanTtsMusicProtocolName] || {},
 			            wanJuanAudioApiUrl = wanJuanBoundAudioConfig ? wanJuanBoundAudioConfig.url : (data.audioApiUrl || wanJuanDefaultAudioConfig?.url),
 			            wanJuanAudioApiKey = wanJuanBoundAudioConfig ? wanjuanBoundConnectionKey(wanJuanBoundAudioConfig) : (data.audioApiKey || wanJuanDefaultAudioConfig?.key);
+          if (mode === "tts" && !imported &&
+              (!wanJuanAudioModelForBinding || wanJuanTtsMusicProtocolProfile.requestType === "openai-audio-transcription" || wanJuanTtsMusicProtocolProfile.category === "music")) {
+            data.onShowToast?.("请先在模型与连接中配置语音合成模型"); return;
+          }
           const actualChannel=wanJuanBoundAudioConfig||(!data.audioApiUrl&&!data.audioApiKey?wanJuanDefaultAudioConfig:null);
           const diagnosisRoute={category:(mode==='suno'?'music':'audio') as 'music'|'audio',modelName:wanJuanAudioModelForBinding,apiConfigId:actualChannel?.id,apiBaseUrl:wanJuanAudioApiUrl,
             scope:imported?'node' as const:wanJuanBoundAudioConfig?'model' as const:actualChannel?'special' as const:'default' as const,bindingId:wanJuanBoundAudioConfigId,...relayRunReceipt(imported||null)};
@@ -678,7 +683,7 @@ ${data.audioModel || ``}`)
 	                wanJuanTtsMusicProtocolProfile.fieldValueTypes :
 	                {},
 	                wanJuanTtsBody: any = {},
-	                wanJuanRawTtsModel = imported?.route.model||ttsModel || data.audioModel || ``,
+	                wanJuanRawTtsModel = imported?.route.model||ttsModel || wanJuanTtsMusicModels[0] || ``,
 	                wanJuanEffectiveTtsModel = /^qwen-voice-enrollment$/i.test(String(wanJuanRawTtsModel || ``).trim()) ?
 	                `qwen3-tts-vc-realtime-2026-01-15` :
 	                wanJuanRawTtsModel,
@@ -1227,7 +1232,7 @@ ${data.audioModel || ``}`)
         updateNodeData(nodeId, {
           onGenerateTtsMusic: runWanJuanTtsMusic
         });
-      }, [nodeId, updateNodeData, mode, prompt, ttsModel, voice, wanJuanTtsFormat, wanJuanTtsSpeed, wanJuanTtsInstructions, wanJuanTtsReferenceAudioUrl, wanJuanTtsExtraJson, sunoModel, wanJuanSunoMv, title, tags, instrumental, wanJuanMusicAction, wanJuanRemoteTaskId, wanJuanClipId, wanJuanBatchIds, wanJuanSunoExtraJson, wanJuanSunoIsInfill, data.audioApiUrl, data.audioApiKey]);
+      }, [nodeId, updateNodeData, mode, prompt, ttsModel, voice, wanJuanTtsFormat, wanJuanTtsSpeed, wanJuanTtsInstructions, wanJuanTtsReferenceAudioUrl, wanJuanTtsExtraJson, sunoModel, wanJuanSunoMv, title, tags, instrumental, wanJuanMusicAction, wanJuanRemoteTaskId, wanJuanClipId, wanJuanBatchIds, wanJuanSunoExtraJson, wanJuanSunoIsInfill, data.audioApiUrl, data.audioApiKey, data.audioModel, data.audioModelApiBindings, data.audioModelProtocolBindings, data.apiConfigs, data.modelProtocolRegistry, data.relaySelection]);
       return jsxs(`div`, {
         className: `flex flex-col group/node transition-all w-[380px] wanjuan-tts-node ${selected ? `z-50` : `z-10`}`,
         children: [jsxs(`div`, {
@@ -1707,7 +1712,7 @@ export const WanJuanAudioNode = reactMemo(({
           updateNodeData(nodeId, {
             onGenerateAudio: handleGenerateAudio
           });
-        }, [audioFile, data.audioApiUrl, data.audioApiKey, data.audioModel, data.relaySelection, data.apiConfigs, data.modelProtocolRegistry, prompt, maxDuration, _]));
+        }, [audioFile, data.audioApiUrl, data.audioApiKey, data.audioModel, data.audioModelApiBindings, data.audioModelProtocolBindings, data.relaySelection, data.apiConfigs, data.modelProtocolRegistry, prompt, maxDuration, _]));
       let handleFileChange = (event) => {
           let file = event.target.files?.[0];
           if (!file) return;
@@ -1876,12 +1881,12 @@ export const WanJuanAudioNode = reactMemo(({
           }
           const relay=data.relaySelection&&resolveRelaySelection(data.relaySelection,data.apiConfigs||[],data.modelProtocolRegistry||{},['audio']);
           const imported=relay?.route.capability==='transcription'?relay:null;
-		          let wanJuanAudioModelName = imported?.route.model||data.audioModel || ``,
+		          let wanJuanAudioModelName = imported?.route.model || modelsForAudioTask(data.audioModel, data, "transcription")[0] || ``,
 		            wanJuanBoundAudioConfigId = imported?.config.id||resolveModelApiBindingIdHelper(data.audioModelApiBindings, wanJuanAudioModelName, ``),
 		            wanJuanBoundAudioConfig = wanJuanBoundAudioConfigId && Array.isArray(data.apiConfigs) ?
 		            data.apiConfigs.find((task: any) => task.id === wanJuanBoundAudioConfigId) :
 		            null,
-		            wanJuanAudioProtocolName = data.audioModelProtocolBindings?.[wanJuanAudioModelName],
+		            wanJuanAudioProtocolName = resolveModelProtocolBindingHelper(data.audioModelProtocolBindings, wanJuanAudioModelName),
 		            wanJuanAudioProtocolProfile = imported?.protocol||data.modelProtocolRegistry?.[wanJuanAudioProtocolName] || {},
 		            wanJuanAudioApiUrl = wanJuanBoundAudioConfig ? wanJuanBoundAudioConfig.url : data.audioApiUrl,
 		            wanJuanAudioApiKey = wanJuanBoundAudioConfig ? wanjuanBoundConnectionKey(wanJuanBoundAudioConfig) : data.audioApiKey;
@@ -1890,9 +1895,9 @@ export const WanJuanAudioNode = reactMemo(({
             scope:imported?'node' as const:wanJuanBoundAudioConfigId?'model' as const:'default' as const,bindingId:wanJuanBoundAudioConfigId,...relayRunReceipt(imported)};
           const routeEvidence=recordedFailureRoute(audioRoute);
           data.updateGlobalTasks?.((tasks:any[])=>tasks.map(task=>task.id===audioTaskId?{...task,modelName:wanJuanAudioModelName,...routeEvidence}:task));
-	          if (hasMissingAudioChannel||!wanJuanAudioApiUrl || !wanJuanAudioApiKey) {
-              const localProblem=hasMissingAudioChannel?'missing_channel':wanJuanAudioApiUrl&&!wanJuanAudioApiKey?'missing_key':undefined;
-              const reason=hasMissingAudioChannel?'转写模型绑定的渠道不存在':'转写服务地址或凭据未配置';
+	          if (!wanJuanAudioModelName || hasMissingAudioChannel||!wanJuanAudioApiUrl || !wanJuanAudioApiKey) {
+              const localProblem=!wanJuanAudioModelName?'missing_model':hasMissingAudioChannel?'missing_channel':wanJuanAudioApiUrl&&!wanJuanAudioApiKey?'missing_key':undefined;
+              const reason=!wanJuanAudioModelName?'请先在模型与连接中配置音频转写模型':hasMissingAudioChannel?'转写模型绑定的渠道不存在':'转写服务地址或凭据未配置';
 	            data.updateGlobalTasks?.((tasks) =>
               tasks.map((task: any) =>
                 task.id === audioTaskId ?

@@ -1,7 +1,8 @@
 /**
- * resolveVideoRunModel。自 bundle 抽出，逐字搬运、行为不变。
+ * 批量运行与节点选择器共用模型标识和分隔符。
  */
-import { useCallback, useMemo } from "react";
+import { normalizeCanvasSeedance } from "../lib/video-model-routing";
+import { WanJuanParseModelList } from "../lib/model-id";
 
 interface UseResolveVideoRunModelDeps {
   seedanceModel: any;
@@ -9,35 +10,13 @@ interface UseResolveVideoRunModelDeps {
   videoModel: any;
 }
 
-export function use_resolveVideoRunModel(deps: UseResolveVideoRunModelDeps) {
-  const {
-    seedanceModel,
-    tianjiSeedanceModel,
-    videoModel,
-  } = deps;
+export function use_resolveVideoRunModel(_deps: UseResolveVideoRunModelDeps) {
   const resolveVideoRunModel = (nodeData: Record<string, any> = {}, nodeType = ``) => {
-	      let modelText =
-	          nodeType === `seedanceNode` ?
-	          nodeData.seedanceMode === `tianji` ?
-	          nodeData.tianjiSeedanceModel || nodeData.videoModel :
-	          nodeData.seedanceModel || nodeData.videoModel :
-	          nodeData.videoModel,
-	        currentModel =
-	          nodeType === `seedanceNode` ?
-	          nodeData.seedanceMode === `tianji` ?
-	          nodeData.tianjiSelectedModel || nodeData.selectedModel :
-	          nodeData.seedanceSelectedModel || nodeData.selectedModel :
-	          nodeData.selectedModel;
-	      return currentModel ?
-	        currentModel :
-	        modelText ?
-	        String(modelText)
-	        .split(
-	          `
-		`,
-	        )[0]
-	        .trim() :
-	        undefined;
-	    };
+    const data = normalizeCanvasSeedance(nodeType, nodeData);
+    const jimeng = nodeType === "seedanceNode";
+    const models = (jimeng && data.seedanceModel) || data.videoModel;
+    return data.relaySelection?.model || (jimeng && data.seedanceSelectedModel) ||
+      data.selectedModel || WanJuanParseModelList(models)[0];
+  };
   return { resolveVideoRunModel };
 }

@@ -2,7 +2,7 @@
  * files/references are appended only by the normal generation owner. */
 export const VIDEO_FIELD_DEFAULTS=Object.freeze({model:'model',prompt:'prompt',resolution:'size',aspectRatio:'aspect_ratio',duration:'seconds',referenceImage:'input_reference',referenceVideo:'input_video',referenceAudio:''});
 export function createVideoBaseRequest({model,prompt,requestType,profile,context:c}:{model:string;prompt:string;requestType:string;profile:any;context:any}){
- const f={...VIDEO_FIELD_DEFAULTS,...profile.fieldMapping},isVeo=/^veo/i.test(model)&&!c.isLconaiVideoApi;
+ const f={...VIDEO_FIELD_DEFAULTS,...profile.fieldMapping},isVeo=/^veo/i.test(model)&&!c.isLconaiVideoApi&&!profile.catalogVideoControls&&profile.parameterAdapter?.resolutionValueMode!=="dimension";
  if(requestType==='json-video'||requestType==='openai-video'){
   let body:any={model,prompt};
   const resolution=c.getVideoResolutionAdapterValue(c.isVectorEngineGrokVideo3?c.videoSizeValue:c.modelUsesDimensionSize||requestType==='openai-video'?c.normalizedVideoSize:f.resolution==='resolution'?c.requestAspectRatioValue||c.videoSizeValue:c.videoSizeValue);

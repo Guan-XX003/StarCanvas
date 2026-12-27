@@ -45,3 +45,17 @@ html :is(.wanjuan-canvas-dock-button, .wanjuan-canvas-dock-tool-tab):focus-visib
     animation: none;
   }
 }
+
+/* Quiet inactive sidebar rows. Keep the hit target stationary as icons respond. */
+html .wanjuan-settings-page .wanjuan-settings-sidebar button.wanjuan-settings-nav-item:not(.wanjuan-settings-nav-item-active)[class] {
+  border-color:transparent !important; box-shadow:none !important; background:transparent !important;
+}
+html .wanjuan-settings-page .wanjuan-settings-sidebar button.wanjuan-settings-nav-item:not(.wanjuan-settings-nav-item-active)[class]:is(:hover,:focus-visible) {
+  background:color-mix(in srgb,var(--wj-text) 7%,transparent) !important;
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  .wanjuan-settings-sidebar .wanjuan-settings-nav-item svg, .wanjuan-canvas-bottom-dock .wanjuan-canvas-dock-button svg { transition:transform 140ms ease-out; }
+  .wanjuan-settings-sidebar .wanjuan-settings-nav-item:hover svg { transform:translateX(1px); }
+  .wanjuan-canvas-bottom-dock .wanjuan-canvas-dock-button:hover:not(:disabled) svg { transform:translateY(-1px) scale(1.06); }
+  .wanjuan-canvas-bottom-dock .wanjuan-canvas-dock-button:active:not(:disabled) svg { transform:scale(.96); }
+}

@@ -6,7 +6,9 @@ import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import type { Ref, SetState, WjEdge, WjNode } from "../lib/app-types";
 
 interface UseSafeEffect18Deps {
-  e: any;
+  $e: any;
+  canvasVisible: boolean;
+  projectId: string;
   addKeyboardNode: any;
   autoLayout: any;
   clipboardHasPastePayload: any;
@@ -23,6 +25,8 @@ interface UseSafeEffect18Deps {
 
 export function useSafeEffect18(deps: UseSafeEffect18Deps) {
   const {
+    canvasVisible,
+    projectId,
     $e,
     addKeyboardNode,
     autoLayout,
@@ -37,7 +41,14 @@ export function useSafeEffect18(deps: UseSafeEffect18Deps) {
     setNodes,
     stopGeneration,
   } = deps;
+  // The canvas stays mounted beneath the other pages. Only the active page
+  // may consume keyboard and paste events, including pending clipboard reads.
+  const scope = useRef(0);
   useEffect(() => {
+    scope.current++;
+  }, [canvasVisible, projectId]);
+  useEffect(() => {
+      if (!canvasVisible) return;
       let guard = (event) => {
           let targetElement = event.target;
           return !!(
@@ -71,9 +82,14 @@ export function useSafeEffect18(deps: UseSafeEffect18Deps) {
 	          else if (isPlainCommand && [`t`, `i`, `v`, `j`].includes(shortcutKey)) {
 	            if (guard(event) || event.repeat) return;
 	            event.preventDefault();
-	            if (shortcutKey === `v` && await clipboardHasPastePayload()) {
-	              handlePaste();
-	              return;
+	            if (shortcutKey === `v`) {
+                const owner = scope.current;
+                const hasPayload = await clipboardHasPastePayload();
+                if (owner !== scope.current) return;
+                if (hasPayload) {
+                  handlePaste();
+                  return;
+                }
 	            }
 		            shortcutKey === `t` ?
 		              addKeyboardNode(`textNode`, {
@@ -135,5 +151,5 @@ export function useSafeEffect18(deps: UseSafeEffect18Deps) {
             window.removeEventListener(`paste`, handlePaste2));
         }
       );
-	    }, [$e, redo, handlePaste, copySelectedNodes, groupSelectedNodes, autoLayout, stopGeneration, setNodes, setEdges, menuPosition]);
+	    }, [canvasVisible, projectId, $e, redo, handlePaste, copySelectedNodes, groupSelectedNodes, autoLayout, stopGeneration, setNodes, setEdges, menuPosition]);
 }

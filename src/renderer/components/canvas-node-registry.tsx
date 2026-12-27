@@ -38,7 +38,7 @@ export const WANJUAN_NODE_TYPES = {
     gridSplitNode: WanJuanGridSplitNode,
     gridMergeNode: WanJuanGridMergeNode,
     videoNode: withAssistantNodeErrorAction(withRelayNodeSelect(WanJuanWithRenderMode(WanJuanVideoNode, `videoNode`),'videoNode')),
-    seedanceNode: withAssistantNodeErrorAction(WanJuanWithRenderMode(WanJuanVideoNode, `seedanceNode`)),
+    seedanceNode: withAssistantNodeErrorAction(withRelayNodeSelect(WanJuanWithRenderMode(WanJuanVideoNode, `seedanceNode`),'seedanceNode')),
     tongyiWanxiangNode: withAssistantNodeErrorAction(WanJuanWithRenderMode(WanJuanVideoNode, `tongyiWanxiangNode`)),
     audioNode: withAssistantNodeErrorAction(withRelayNodeSelect(WanJuanWithRenderMode(WanJuanUnifiedAudioNode, `audioNode`),'audioNode')),
     musicNode: withAssistantNodeErrorAction(withRelayNodeSelect(WanJuanWithRenderMode(WanJuanSunoMusicNode, `musicNode`),'musicNode')),

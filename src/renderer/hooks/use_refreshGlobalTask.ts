@@ -716,7 +716,7 @@ export function use_refreshGlobalTask(deps: UseRefreshGlobalTaskDeps) {
                       isSeedanceTask =
                       task.provider === `seedance` ||
                       requestProfile.requestType === `seedance-json` ||
-                      /^task-|^cgt-/.test(task.id || ``),
+                      (!requestProfile.pollPath && /^task-|^cgt-/.test(task.id || ``)),
                       seedanceConfig = apiConfigs.find(
                         (apiConfig) =>
                         apiConfig.id === `volcengine-ark` ||
@@ -755,7 +755,7 @@ export function use_refreshGlobalTask(deps: UseRefreshGlobalTaskDeps) {
                     }
                     const storedPollUrl = String(requestProfile.pollUrl || ``).trim(),
                       pollUrl = isSeedanceTask
-                        ? resolveSeedanceTaskPollUrl(baseUrl, taskIdForRequest)
+                        ? resolveSeedanceTaskPollUrl(baseUrl, taskIdForRequest, requestProfile.pollPath)
                         : resolveTaskPollUrl({
                             baseUrl,
                             pollPath: requestProfile.pollPath,

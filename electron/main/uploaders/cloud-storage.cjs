@@ -5,7 +5,7 @@ const path = require("path");
 const { hmac, sha256Hex } = require("../utils/crypto.cjs");
 const { sanitizeFilename } = require("../utils/paths.cjs");
 const { extensionFromMime } = require("../utils/mime.cjs");
-const { appendDesktopLog, formatErrorMessage } = require("../logging.cjs");
+const { appendDesktopLog } = require("../logging.cjs");
 const { bufferFromMediaPayload } = require("../media/payload.cjs");
 const { validatePublicMediaUrl } = require("./anonymous-hosts.cjs");
 
@@ -545,15 +545,10 @@ async function uploadToQiniuS3(payload) {
   let validation = null;
   try {
     validation = await validatePublicMediaUrl(url, payload?.kind || "qiniu-upload");
-  } catch (error) {
-    appendDesktopLog("upload-qiniu-media-validation-skipped", {
-      kind: payload?.kind || "",
-      endpointHost,
-      bucket,
-      objectKey,
-      url,
-      error: formatErrorMessage(error)
-    });
+  } catch {
+    // Signed URLs and validation response bodies may contain credentials.
+    appendDesktopLog("upload-qiniu-media-validation-failed", { kind: payload?.kind || "", signedGet });
+    throw new Error("文件已上传到七牛云，但直链验证失败。请检查域名和访问权限。");
   }
   appendDesktopLog("upload-qiniu-media-succeeded", {
     kind: payload?.kind || "",

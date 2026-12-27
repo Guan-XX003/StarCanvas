@@ -3,6 +3,8 @@
  * 视频生成（generateVideo）。自 bundle(WanJuanAppCanvas) 抽出的自定义 hook，逻辑逐字搬运、行为不变。
  */
 import { useCallback, useRef } from "react";
+import { ccReferenceLimits } from "../lib/video-family-presets";
+import { videoNodeMismatch } from "../lib/video-model-routing";
 import { validateJixinH3Input } from "../lib/jixin-h3";
 import type { ApiBindings, ApiConfig, ProtocolBindings, ProtocolRegistry, Ref, SetAny, SetState, Toast, WjEdge, WjNode } from "../lib/app-types";
 import { buildMediaApiUrl, extractVideoTaskErrorHelper } from "../lib/model-binding";
@@ -131,7 +133,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
 	            .split(/[\n,，、]+/)
 	            .map((item) => item.trim())
 	            .filter(Boolean)[0] || `grok-video-4.2`,
-		            modelName = normalizeVideoModelName(WanJuanGetPreferredModel(videoModel, modelName2 || ``) || modelName2 || videoModel),
+		            modelName = normalizeVideoModelName(modelName2 || WanJuanGetPreferredModel(videoModel) || videoModel),
 		            flowNodesSnapshot = [...(getNodes() || [])],
 		            flowEdgesSnapshot = [...(getEdges() || [])],
 		            renderedNodesSnapshot = Array.from(globalThis.__wanjuanRenderRuntime?.renderedNodes?.values?.() || []),
@@ -141,7 +143,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
 		              refNodes: [...(nodesRef.current || [])],
 		            }),
 		            seedanceSourceNode = generationCanvasSnapshot.nodes.find((node) => node.id === nodeId);
-	          if (seedanceSourceNode?.type === `seedanceNode` && seedanceSourceNode?.data?.seedanceMode !== `tianji`) {
+	          if (!modelName2 && seedanceSourceNode?.type === `seedanceNode` && seedanceSourceNode?.data?.seedanceMode !== `tianji`) {
 	            let seedanceOfficialModelText = seedanceSourceNode?.data?.seedanceModel || seedanceSourceNode?.data?.videoModel || ``,
 	              seedanceOfficialModel = WanJuanGetPreferredModel(
 	                seedanceOfficialModelText || modelName,
@@ -225,7 +227,13 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
               }
             };
           if(imported)modelName=imported.route.model;
-		          let isSeedanceNode = !imported&&(
+		          // A Jimeng canvas node can submit a standard relay task. Only native
+              // Seedance requests should ever look up the Ark channel or its credentials.
+              const jimeng = seedanceSourceNode?.type === "seedanceNode";
+              const tianji = jimeng && seedanceSourceNode?.data?.seedanceMode === "tianji";
+              const relayVideo = jimeng && !tianji && (imported || (!isDirectArk &&
+                ["json-video", "multipart-video", "openai-video"].includes(videoModelContract.protocol?.requestType)));
+              let isSeedanceNode = !imported && !relayVideo && (
 		            seedanceSourceNode?.type === `seedanceNode` ||
 		            /^(?:doubao-)?seedance(?:-2(?:\.|-)?0|-2-0)/i.test(modelName) ||
                     (isSeedance25 && isDirectArk && !videoModelContract.protocol)),
@@ -269,16 +277,58 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
           const retryContract=JSON.stringify([videoRoute,videoModelRequestProfile,modelProtocolDefinition]);
           if(execution?.assistantRetryContract&&execution.assistantRetryContract!==retryContract)return;
           const previousController=abortControllersRef.current.get(nodeId);
-          if(previousController&&!previousController.signal?.aborted)previousController.abort();
-          abortControllersRef.current.delete(nodeId);
-          videoRunTokens.set(nodeId,videoRunToken);
           videoRoute.publicAttemptId=`video-run-${crypto.randomUUID()}`;
-          updateTaskListRaw?.(tasks=>supersedeActiveNodeTasks(tasks,nodeId));
           const ownRetry=isSeedanceNode||(execution&&!execution.assistantRetryContract)?()=>{}:captureAssistantRetry({kind:'video',nodeId,projectId:projectIdAtStart,getProjectId:()=>projectIdRef.current,getNodes,getEdges,args:[prompt,resolution,modelName2,duration,apiBindingId,aspectRatioOverride],contract:retryContract});
           const rejectRoute=(localProblem,reason)=>{
+            // A rejected re-submit must leave a running attempt attached.
+            if (seedanceSourceNode?.data?.loading || (previousController && !previousController.signal?.aborted)) {
+              showToast(reason);
+              return;
+            }
             ownRetry(recordLocalGenerationFailure({nodeId,projectId:projectIdAtStart,route:{...videoRoute,localProblem},reason,setNodes:setNodesRaw,updateTasks:updateTaskListRaw}));
             showToast(reason);
           };
+          // Only a separately approved automation run may use the legacy provider.
+          if (tianji && typeof execution?.tianjiParameters !== "function") {
+            rejectRoute("missing_channel", "旧版真人模式已停用，请重新打开项目后选择即梦模型");
+            return;
+          }
+          if (jimeng && !tianji) {
+            const sources = new Set(flowEdgesSnapshot.filter(edge => edge.target === nodeId).map(edge => edge.source));
+            if (generationCanvasSnapshot.nodes.some(node => sources.has(node.id) && wanjuanHasTianjiPortraitClaim(node.data)) ||
+                seedanceSourceNode?.data?.selectedContextResources?.some?.(wanjuanHasTianjiPortraitClaim)) {
+              rejectRoute("missing_protocol", "旧版人像素材不能直接用于即梦，请断开该参考并重新选择素材");
+              return;
+            }
+          }
+          const wrongNode = videoNodeMismatch(seedanceSourceNode?.type, modelName);
+          if (wrongNode && !tianji) {
+            rejectRoute("missing_protocol", wrongNode);
+            return;
+          }
+          if (jimeng && !tianji && !relayVideo && !/^(?:doubao-)?seedance/i.test(modelName) &&
+              videoModelRequestProfile.requestType !== "seedance-json") {
+            rejectRoute("missing_protocol", "这个 SD 模型缺少对应渠道的请求配置，请重新检测模型");
+            return;
+          }
+          if (tianji && seedanceSourceNode?.data?.relaySelection) {
+            rejectRoute("missing_channel", "该任务不能混用其他渠道");
+            return;
+          }
+          // Chain and layered runs pass the legacy size, while the button passes the tier.
+          if (!aspectRatioOverride && seedanceSourceNode?.type === "videoNode" &&
+              videoModelRequestProfile?.parameterModeLocked && videoModelRequestProfile.parameterMode === "ratio-quality") {
+            const node = seedanceSourceNode.data;
+            aspectRatioOverride = node.selectedAspectRatio || "16:9";
+            resolution = node.selectedVideoQuality || node.selectedQuality || node.selectedResolution ||
+              videoModelRequestProfile.parameterOptions?.qualities?.[0] || resolution;
+          }
+          const dimensions = videoModelRequestProfile?.parameterAdapter?.resolutionValueMode === "dimension";
+          if (relayVideo && !dimensions) {
+            const node = seedanceSourceNode.data;
+            aspectRatioOverride ||= String(resolution).includes(":") ? resolution : node.size;
+            if (String(resolution).includes(":")) resolution = node.selectedResolution || videoModelRequestProfile.parameterOptions?.qualities?.[0] || "720p";
+          }
           if(seedanceSourceNode?.data?.relaySelection&&(!imported||execution?.submissionId)){
             rejectRoute('missing_channel','视频模型渠道不可用，请重新选择');
             return;
@@ -290,6 +340,23 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
           if (!videoKey && !isTianjiRoute) {
             rejectRoute('missing_key','未配置视频模型 API Key');
             return;
+          }
+          const familyVideo = !imported && !isSeedanceNode && videoModelRequestProfile?.familyVideoControls === true;
+          const ccLimits = familyVideo ? ccReferenceLimits(modelName) : undefined;
+          if (dimensions && (relayVideo || videoModelRequestProfile?.catalogVideoControls) &&
+              !/^[1-9]\d{2,3}x[1-9]\d{2,3}$/i.test(String(resolution))) {
+            rejectRoute("missing_protocol", "当前接口要求精确分辨率，请选择宽度和高度");
+            return;
+          }
+          if (familyVideo || videoModelRequestProfile?.catalogVideoControls) {
+            const opts = videoModelRequestProfile.parameterOptions;
+            const outside = (list, value) => Array.isArray(list) && list.length && !list.some(item =>
+              String(item).toLowerCase() === String(value).trim().toLowerCase());
+            if (outside(opts?.sizes, resolution) || outside(opts?.qualities, resolution) || outside(opts?.durations, duration) ||
+                outside(opts?.aspectRatios, aspectRatioOverride || seedanceSourceNode?.data?.selectedAspectRatio || "16:9")) {
+              rejectRoute("missing_protocol", "当前模型不支持这组比例、清晰度或时长，请重新选择");
+              return;
+            }
           }
           let videoTaskPromptForDiagnostics = prompt;
           if (videoModelContract.protocolConfigMissing || videoModelContract.protocolCategoryMismatch) {
@@ -314,6 +381,12 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
               return;
             }
           }
+          // Only a locally valid replacement takes ownership of the node.
+          const startedAt = Date.now();
+          if(previousController&&!previousController.signal?.aborted)previousController.abort();
+          abortControllersRef.current.delete(nodeId);
+          videoRunTokens.set(nodeId,videoRunToken);
+          updateTaskListRaw?.(tasks=>supersedeActiveNodeTasks(tasks,nodeId,startedAt,projectIdAtStart));
           (setNodes((nodes2) =>
               nodes2.map((node) =>
                 node.id === nodeId ?
@@ -607,6 +680,10 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
 	                  wanjuanResourceKind(resource) === `audio` &&
 	                  seedanceAudioRefs.push(resource.url || resource.localPath || resource.path);
               });
+              if (ccLimits && (imageReferences.length > ccLimits[0] || videoReferences.length > ccLimits[1] ||
+                  seedanceAudioRefs.length > ccLimits[2])) {
+                throw Error("该模型不支持这组参考素材，请减少素材数量或切换模型");
+              }
               if (videoModelRequestProfile?.mediaConditioningSupported === false &&
                   (imageReferences.length || videoReferences.length || seedanceAudioRefs.length)) {
                 throw Error(videoModelRequestProfile.mediaBlockedReason || `当前协议不支持参考素材`);
@@ -1135,7 +1212,8 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
 	`)}\n${prompt}` :
 	                prompt,
 	                seedanceApiPrompt = wanjuanNormalizeMentionTokensForApi(seedancePrompt),
-	                seedanceRatio = String(resolution || ``).includes(`:`) ?
+	                seedanceRatio = /^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/.test(String(aspectRatioOverride || "")) ?
+                String(aspectRatioOverride) : String(resolution || ``).includes(`:`) ?
                 String(resolution) :
                 ((size) => {
                   let [width, height] = String(size || ``)
@@ -1160,7 +1238,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                     `720p`;
                 })(resolution),
                 seedanceDurationInput =
-                  (isSeedance25 && isDirectArk ? duration : undefined) ||
+                  duration ||
                   seedanceSourceNode?.data?.selectedSeconds ||
                   seedanceSourceNode?.data?.videoDurations
                   ?.split(/[\s,，、]+/)[0]?.trim() || 10,
@@ -1582,7 +1660,8 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                 watermark: seedanceSourceNode?.data?.watermark === true,
                 return_last_frame: true,
 	              };
-              if (isDirectArk) delete requestBody.prompt;
+              const useArkPath = isDirectArk || videoModelRequestProfile?.submitPath === "/api/v3/contents/generations/tasks";
+              if (useArkPath) delete requestBody.prompt;
               if (isSeedance25 && isDirectArk) {
                 if (seedanceContent.some((part) => part?.role === `first_frame` || part?.role === `last_frame`))
                   requestBody.ratio = `adaptive`;
@@ -1595,7 +1674,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
 	                (requestBody.tools = [{
 	                  type: `web_search`
 	                }]);
-              let apiUrl = buildMediaApiUrl(videoBaseUrl, isDirectArk ? `/api/v3/contents/generations/tasks` : `/contents/generations/tasks`),
+              let apiUrl = buildMediaApiUrl(videoBaseUrl, useArkPath ? `/api/v3/contents/generations/tasks` : `/contents/generations/tasks`),
                 abortController = new AbortController();
               abortControllersRef.current.set(nodeId, abortController);
               let response = await submit(() => fetch(apiUrl, {
@@ -1643,6 +1722,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                     id: taskId,
                     type: `video`,
                     provider: `seedance`,
+                    ...(useArkPath && {requestProfile:{requestType:"seedance-json",pollPath:"/api/v3/contents/generations/tasks/{taskId}"}}),
                     apiBaseUrl: videoBaseUrl,
                     apiConfigId: videoConfig?.id,
                     ...recordedFailureRoute(videoRoute),
@@ -1699,7 +1779,7 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
                   pollCount < maxPolls &&
                   showToast(`Seedance 视频生成仍在进行中，请耐心等待...`));
                 try {
-                  let response2 = await fetch(buildMediaApiUrl(videoBaseUrl, `${isDirectArk ? `/api/v3` : ``}/contents/generations/tasks/${encodeURIComponent(taskId)}`), {
+                  let response2 = await fetch(buildMediaApiUrl(videoBaseUrl, `${useArkPath ? `/api/v3` : ``}/contents/generations/tasks/${encodeURIComponent(taskId)}`), {
                     headers: {
                       Authorization: `Bearer ${videoKey}`
                     },
@@ -2216,6 +2296,13 @@ export function useVideoGeneration(deps: UseVideoGenerationDeps) {
             });
 	            if (requestType === `json-video` || requestType === `openai-video` || imported&&requestType===`seedance-json`) {
               let jsonBody=createVideoBaseRequest({model:modelName,prompt:prompt2,requestType,profile:effectiveVideoRequestProfile,context:parameterContext}).body;
+              if (ccLimits && effectiveVideoRequestProfile.referenceImageAsArray && effectiveVideoRequestProfile.referenceImageMode === "url" &&
+                  effectiveFieldMapping.referenceImage === "images") {
+                if (videoReferences.length) jsonBody.videos = await Promise.all(videoReferences.map(url => uploadReferenceMediaForUrlOnlyModel(url, "video")));
+                if (seedanceAudioRefs.length) jsonBody.audios = await Promise.all(seedanceAudioRefs.map(url => uploadReferenceMediaForUrlOnlyModel(url, "audio")));
+              } else if ((relayVideo || familyVideo || videoModelRequestProfile?.catalogVideoControls) && (videoReferences.length || seedanceAudioRefs.length)) {
+                throw Error("当前渠道未配置视频或音频参考，请移除对应素材或切换渠道");
+              }
               if (imageReferences.length > 0) {
                 let referenceImageField = effectiveFieldMapping.referenceImage || `first_frame_image`;
                 if (referenceImagesAsArray) {

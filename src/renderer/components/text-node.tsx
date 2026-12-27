@@ -238,7 +238,7 @@ export const WanJuanTextNode = reactMemo(({
                   children: [
                     jsx(`span`, {
                       className: `text-gray-400`,
-                      children: `📄`,
+                      children: jsx(Type, { size: 15, className: "wj-text-symbol", "aria-hidden": true }),
                     }),
                     isEditing ?
                     jsx(`input`, {
@@ -836,7 +836,7 @@ export const WanJuanTextNode = reactMemo(({
                     ],
                   }) :
                   jsxs(`div`, {
-                    className: `flex items-center bg-[#2a2a2a] rounded-full p-1 pl-3 border border-[#333] hover:border-gray-500 transition-colors cursor-pointer group/btn flex-shrink-0 ml-2`,
+                    className: `wj-run-action flex items-center bg-[#2a2a2a] rounded-full p-1 pl-3 border border-[#333] hover:border-gray-500 transition-colors cursor-pointer group/btn flex-shrink-0 ml-2`,
                     onClick: (event) => {
                       (event.stopPropagation(),
                         data.onGenerateText && data.onGenerateText(nodeId, prompt, autoSplit, selectedModel));
@@ -847,7 +847,7 @@ export const WanJuanTextNode = reactMemo(({
                         children: `生成`,
                       }),
                       jsx(`button`, {
-                        className: `bg-white text-black w-6 h-6 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors`,
+                        "aria-label": "生成", type: "button", className: `bg-white text-black w-6 h-6 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors`,
                         children: jsx(ArrowUp, {
                           size: 14,
                           strokeWidth: 3,

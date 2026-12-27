@@ -75,3 +75,18 @@ existing application-generation-execution upload/one-submit fence. It exposes
 only prompt/scalar parameters/input node IDs and types for trusted App review,
 never source locations/configuration or executable arguments. Source mutation,
 scope/config changes, unsupported input or an expired confirmation refuses IO.
+
+Quick setup maps the Jixin Grok text-to-video route to JSON seconds and a
+resolution tier, with aspect_ratio sent separately. Provider enforcement of
+aspect_ratio needs a returned clip for verification. Keep the request free of
+legacy size and resolution_name defaults. Jixin GPT Image 2 quality mode maps
+the selected ratio and quality tier to pixel dimensions. Explicit pixel inputs
+retain precedence. Regression checks live in test-auto-model-connection.cjs
+and test-media-canvas-flow.cjs.
+
+Quick setup matches catalog task, endpoint and parameter declarations against
+local encoders. Explicit video schemas take precedence over family presets.
+Dimension requests omit redundant ratio fields. Tier requests preserve the
+declared ratio, quality and duration keys, enum values and duration type.
+Reject incompatible selections before submission. Test both node families and
+transports with test-h3-video.cjs using the closed-network fixture.

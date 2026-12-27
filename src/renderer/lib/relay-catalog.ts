@@ -37,18 +37,34 @@ function sameEndpoint(value:string,base:string){
 }
 const catalogPath=(base:string)=>base.replace(/\/v1$/,'')+'/v1/models';
 type CatalogRead=(url:string,auth:'bearer'|'x-api-key',signal?:AbortSignal)=>Promise<{status:number;body?:unknown}>;
-function catalogPage(payload:any){
+type CatalogObserver = (id:string, item:unknown) => void;
+function catalogPage(payload:any, observe?:CatalogObserver, onUnsupportedId?:()=>void){
   const data=Array.isArray(payload)?payload:[payload?.data,payload?.models,payload?.items,payload?.list,payload?.data?.models].find(Array.isArray);
   if(!data)bad('RELAY_CATALOG_INVALID');
-  const models=(data as any[]).map(item=>typeof item==='string'?item:item?.id ?? item?.model ?? item?.modelName);
-  if(models.some(m=>!validRelayModel(m)))bad('RELAY_CATALOG_INVALID');
+  const models:string[]=[];
+  for(const item of data){
+    const id=typeof item==='string'?item:item?.id ?? item?.model ?? item?.modelName;
+    // Some advertised literal IDs contain spaces or brackets. Keep arbitrary display
+    // names and the separate executable relay import validator strict.
+    const knownName = !!onUnsupportedId && typeof id === "string" &&
+      (/^minimax H3(?: 768 Spica|-self)?$/i.test(id) || /^claude-haiku-5[.-]5(?:-thinking)?\[1m\]$/i.test(id));
+    if(!knownName && !validRelayModel(id)){
+      // Automatic setup may count unsupported display names without exposing
+      // them to the UI or bindings. Other catalog consumers stay strict.
+      if(!onUnsupportedId || typeof id!=='string')bad('RELAY_CATALOG_INVALID');
+      onUnsupportedId!();
+      continue;
+    }
+    models.push(id);
+    observe?.(id,item);
+  }
   const next=payload?.next??payload?.links?.next??payload?.pagination?.next;
   const cursor=payload?.next_cursor??payload?.pagination?.next_cursor??(payload?.has_more===true?payload.last_id:undefined);
   if(next!=null&&next!==''&&typeof next!=='string'||cursor!=null&&typeof cursor!=='string')bad('RELAY_CATALOG_INVALID');
   if(payload?.has_more===true&&!next&&!cursor)bad('RELAY_CATALOG_INCOMPLETE');
   return {models:models as string[],next,cursor};
 }
-export async function scanRelayCatalog({base,read,endpoint,auth='bearer',signal}:{base:string;read:CatalogRead;endpoint?:string;auth?:'bearer'|'x-api-key';signal?:AbortSignal}){
+export async function scanRelayCatalog({base,read,endpoint,auth='bearer',signal,observe,onUnsupportedId}:{base:string;read:CatalogRead;observe?:CatalogObserver;onUnsupportedId?:()=>void;endpoint?:string;auth?:'bearer'|'x-api-key';signal?:AbortSignal}){
   const root=normalizeRelayBase(base);
   if(!root)bad('RELAY_INVALID_BASE');
   const first=endpoint?sameEndpoint(endpoint,root):catalogPath(root);
@@ -62,7 +78,7 @@ export async function scanRelayCatalog({base,read,endpoint,auth='bearer',signal}
     if((response.status===404||response.status===405)&&seen.size===1)return {models:[],source:'unavailable' as const};
     if(response.status===401||response.status===403)bad('RELAY_CATALOG_AUTH');
     if(response.status<200||response.status>=300)bad('RELAY_CATALOG_INCOMPLETE');
-    const {models,next,cursor}=catalogPage(response.body);
+    const {models,next,cursor}=catalogPage(response.body,observe,onUnsupportedId);
     for(const model of models)ids.add(model);
     if(ids.size>10000)bad('RELAY_CATALOG_INCOMPLETE');
     if(next)href=sameEndpoint(new URL(next,href).href,root);

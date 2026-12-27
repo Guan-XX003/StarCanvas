@@ -8,6 +8,12 @@ export function normalizeVideoRequestProfile(input:any,modelConfig:any={}) {
                   modelName3 = String(modelConfig.modelName || ``).trim().toLowerCase(),
                   apiUrl = String(modelConfig.apiUrl || ``).trim().toLowerCase(),
                   requestType2 = String(requestProfile.requestType || ``).trim().toLowerCase();
+                // Keep the declared relay fields intact through JSON finalization.
+                if (modelConfig.category === "video" && modelName3 === "grok-imagine-video" &&
+                    /^https:\/\/jixing\.guancn\.uk(?:\/v1)?\/?$/.test(apiUrl) &&
+                    requestType2 === "json-video" && requestProfile.fieldMapping?.resolution === "resolution") {
+                  return { ...requestProfile, __wanjuanPreferExplicitProtocol: true };
+                }
                 return (
                   requestProfile.fieldValueTypes &&
                   typeof requestProfile.fieldValueTypes == `object` &&
@@ -176,6 +182,7 @@ export function createVideoParameterContext({profile,modelName,baseUrl,resolutio
               },
               videoSizeValue = ((sizeValue) => {
                 let resolutionMatch = String(selectedVideoSizeValue || ``).trim().match(/^(\d{3,4})\s*p$/i);
+                if (/^4k$/i.test(selectedVideoSizeValue)) return "4K";
                 if (resolutionMatch) return `${resolutionMatch[1]}P`;
                 if (!sizeValue) return `720P`;
                 let [width, height] = String(sizeValue)

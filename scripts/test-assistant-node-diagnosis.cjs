@@ -142,3 +142,33 @@ test('chat card localizes and distinguishes confirmed facts, possible cause and 
     if(language==='en-US'){assert.match(html,/Confirmed/);assert.match(html,/Possible cause/);assert.match(html,/Still to verify/);assert.match(html,/does not establish that the key expired/);}
   }
 });
+
+test('a retry left open beyond the retention window cannot submit', t => {
+  let now = Date.now(), sent = 0;
+  t.mock.method(Date, 'now', () => now);
+  const taskId = 'retry-review-expiry';
+  const node = {id: nodeId, type: 'textNode', data: {taskId, prompt: 'fixture', onGenerateText: () => sent++}};
+  const retain = captureAssistantRetry({kind: 'text', nodeId, projectId, getProjectId: () => projectId,
+    getNodes: () => [node], getEdges: () => [], args: ['fixture'], contract: 'fixture'});
+  retain(taskId);
+  const review = getAssistantRetry(projectId, nodeId, taskId);
+  assert.ok(review?.valid());
+  now += 31 * 60 * 1000;
+  assert.equal(getAssistantRetry(projectId, nodeId, taskId), null);
+  assert.equal(review.valid(), false);
+  assert.throws(() => review.send(), {code: 'ASSISTANT_CONFIGURATION_STALE'});
+  assert.equal(sent, 0);
+});
+
+test('replacing a retained attempt invalidates the previous confirmation', () => {
+  const taskId = 'retry-review-replaced';
+  const node = {id: nodeId, type: 'textNode', data: {taskId, onGenerateText() {}}};
+  const retain = captureAssistantRetry({kind: 'text', nodeId, projectId, getProjectId: () => projectId,
+    getNodes: () => [node], getEdges: () => [], args: [], contract: 'fixture'});
+  retain(taskId);
+  const previous = getAssistantRetry(projectId, nodeId, taskId);
+  retain(taskId);
+  assert.equal(previous.valid(), false);
+  assert.throws(() => previous.send(), {code: 'ASSISTANT_CONFIGURATION_STALE'});
+  assert.ok(getAssistantRetry(projectId, nodeId, taskId)?.valid());
+});
