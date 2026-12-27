@@ -32,11 +32,14 @@ export function captureAssistantRetry({kind,nodeId,projectId,getProjectId,getNod
     const initial=start.signature,invocation=args.slice(),action=actions[kind];
     let consumed=false;
     const getRunnable=()=>{
-      if(consumed)return null;
+      // A confirmation card may outlive its original entry (TTL, eviction
+      // or replacement). Check again at submission, not just on lookup.
+      const current=originalRuns.get(taskId);
+      if(consumed||!current||current.retry!==retry||Date.now()-current.created>age)return null;
       const now=inspect(),node=now?.node;
       return now?.signature===initial&&outputId(node)===taskId&&node.data?.loading!==true&&typeof node.data?.[action]==='function'?node.data[action]:null;
     };
-    const retry={valid:()=>!!getRunnable(),send:()=>{
+    const retry:Retry={valid:()=>!!getRunnable(),send:()=>{
       const run=getRunnable();
       if(!run)throw Object.assign(new Error('ASSISTANT_CONFIGURATION_STALE'),{code:'ASSISTANT_CONFIGURATION_STALE'});
       consumed=true;

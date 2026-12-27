@@ -37,7 +37,16 @@ async function validatePublicMediaUrl(url, kind = "media", redirectCount = 0) {
   }
   const headerMap = Object.fromEntries((response.headers || []).map(([key, value]) => [String(key).toLowerCase(), value]));
   const body = decodeProxyBody(response);
-  if (body.length < 1 && Number(headerMap["content-length"] || 0) < 1) {
+  const mime = String(headerMap["content-type"] || "").split(";")[0].trim().toLowerCase();
+  const head = body.subarray(0, 512).toString("utf8").trimStart();
+  if (mime === "text/html" || mime === "application/xhtml+xml" ||
+      /^<(?:!doctype\s+html|html|head|body)(?:\s|>)/i.test(head)) {
+    throw new Error("直链返回了网页，请检查是否需要登录，或改用文件直链。");
+  }
+  if (/^application\/(?:[\w.-]+\+)?json$/.test(mime) && kind !== "json") {
+    throw new Error("直链返回了 JSON 数据，请检查上传结果中的文件地址。");
+  }
+  if (body.length < 1) {
     throw new Error(`Public URL validation failed for ${kind}: empty response`);
   }
   return {

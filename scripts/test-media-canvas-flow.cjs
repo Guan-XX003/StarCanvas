@@ -108,8 +108,18 @@ async function runFlow(channel, invalidProfile = false, upstreamFailure = false)
   if (invalidProfile) {
     assert.equal(requests.length, 0);
     assert.equal(persisted.length, 0);
-    assert.equal(tasks.length, 0);
-    assert.ok(notices.some((message) => message.includes('协议不存在')));
+    // One local diagnostic links the failed node to the repair UI. No provider task.
+    assert.equal(tasks.length, 1);
+    const [failure] = tasks;
+    assert.match(failure.id, /^local-image-/);
+    assert.equal(failure.status, 'failed');
+    assert.equal(failure.assistantLocalProblem, 'missing_protocol');
+    assert.equal(failure.assistantRouteChannelId, channel);
+    const node = nodes.find(item => item.id === 'first');
+    assert.equal(node.data.assistantFailedTaskId, failure.id);
+    assert.equal(node.data.loading, false);
+    assert.equal(node.data.errorMessage, failure.errorMsg);
+    assert.ok(notices.includes('图片请求协议缺失或不匹配'));
     return;
   }
   assert.equal(nodes.find((node) => node.id === 'first').data.imageUrl, generatedImage);
@@ -139,20 +149,25 @@ async function runFlow(channel, invalidProfile = false, upstreamFailure = false)
   assert.ok(edges.every((edge) => edge.animated === false));
 }
 
-async function runDirectCase({ modelName, baseUrl, response, expectedUrl, checkRequest, expectedImage, expectUnbound = false, execution, expectBlocked = false, aspectRatio = '1:1', imageSizeMode = 'resolution', size = '1024x1024' }) {
-  let nodes = [{ id: 'case', type: 'imageNode', data: { selectedModel: modelName, imageUrl: 'https://fixture.invalid/previous.png', aspectRatio, imageSizeMode, imageResolution: '1024x1024' } }];
+async function runDirectCase({ queued, modelName, baseUrl, response, expectedUrl, checkRequest, expectedImage, expectUnbound = false, execution, expectBlocked = false, aspectRatio = '1:1', imageSizeMode = 'resolution', size = '1024x1024', imageSize = '1K' }) {
+  let nodes = [{ id: 'case', type: 'imageNode', data: { selectedModel: modelName, imageUrl: 'https://fixture.invalid/previous.png', aspectRatio, imageSizeMode, imageSize, imageResolution: size } }];
   let edges = [];
   const requests = [], notices = [];
   window.wanjuanDesktop.persistProjectAsset = async () => ({ ok: true, localPath: '/fixture/image.png', value: expectedImage });
   global.fetch = async (url, init = {}) => {
     requests.push({ url: String(url), init });
+    if (queued && requests.length > 1) {
+      assert.equal(init.method, "GET");
+      assert.equal(String(url), expectedUrl+"/task1");
+      return Response.json({status:"completed",url:expectedImage});
+    }
     assert.equal(String(url), expectedUrl);
     if (checkRequest) checkRequest(init);
     return Response.json(response);
   };
   const { generateImage } = useImageGeneration({
     propImageApiKey: 'fixture-key', propImageApiUrl: baseUrl, drawingModel: modelName,
-    apiConfigs: [], imageModelApiBindings: {}, imageModelProtocolBindings: {}, modelProtocolRegistry: {},
+    apiConfigs: [], imageModelApiBindings: {}, imageModelProtocolBindings: queued ? {[modelName]:'queue'} : {}, modelProtocolRegistry: queued ? {queue:queued} : {},
     planLimits: {}, membership: {}, showToast: (text) => notices.push(text),
     getNodes: () => nodes, getEdges: () => edges,
     setNodes: (fn) => { nodes = typeof fn === 'function' ? fn(nodes) : fn; },
@@ -168,15 +183,27 @@ async function runDirectCase({ modelName, baseUrl, response, expectedUrl, checkR
   } else if (expectUnbound) {
     assert.equal(requests.length, 0);
     assert.equal(nodes[0].data.imageUrl, 'https://fixture.invalid/previous.png');
-    assert.ok(notices.some((text) => text.includes('尚未选择图片请求协议')));
+    assert.ok(notices.includes('图片请求协议缺失或不匹配'));
   } else {
-    assert.equal(requests.length, 1);
-    assert.equal(nodes[0].data.imageUrl, expectedImage);
+    assert.equal(requests.length, queued ? 2 : 1, JSON.stringify(notices));
+    assert.equal(nodes[0].data.imageUrl, queued ? 'file:///fixture/image.png' : expectedImage);
   }
   return { requests, nodes, notices };
 }
 
 async function main() {
+  const {queuedImageProtocol}=require("../src/renderer/lib/queued-image.ts");
+  for (const [modelName, fields] of [
+    ["zyg-gemini-nano-banana-3",{image_size:"2K"}],
+    ["zyg-muse-image-2.0",{resolution:"2K"}],
+    ["zyg-nano_banana_2-2K",{aspect_ratio:"9:16"}],
+  ]) {
+    const result = await runDirectCase({modelName, queued:queuedImageProtocol(modelName), baseUrl:"https://fixture.invalid",
+      imageSizeMode:"quality", aspectRatio:"9:16", imageSize:"2K", response:{id:"task1"},
+      expectedUrl:"https://fixture.invalid/v1/videos", expectedImage:"https://fixture.invalid/image.png"});
+    const {prompt, ...body}=JSON.parse(result.requests[0].init.body);
+    assert.deepEqual(body,{model:modelName,...fields});
+  }
   for (const channel of ['relay', 'official']) {
     await runFlow(channel);
     await runFlow(channel, true);
@@ -200,6 +227,18 @@ async function main() {
     expectedUrl: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=fixture-key',
     response: { candidates: [{ content: { parts: [{ inline_data: { mime_type: 'image/png', data: 'Z2VuZXJhdGVk' } }] } }] }, expectedImage: generatedImage,
   });
+  for (const [aspectRatio, imageSize, expected] of [
+    ['9:16', '2K', '1152x2048'], ['16:9', '1K', '1280x720'], ['16:9', '4K', '3840x2160'],
+    ['4:5', '2K', '1536x1920'], ['1:1', '2K', '2048x2048'],
+  ]) {
+    await runDirectCase({
+      modelName: 'gpt-image-2', baseUrl: 'https://jixing.guancn.uk/v1',
+      aspectRatio, imageSizeMode: 'quality', imageSize, expectedImage: generatedImage,
+      expectedUrl: 'https://jixing.guancn.uk/v1/images/generations',
+      response: { data: [{ url: 'https://fixture-output.invalid/generated.png' }] },
+      checkRequest(init) { assert.equal(JSON.parse(init.body).size, expected); },
+    });
+  }
   console.log('Media canvas flow: edited reference -> per-channel request -> persisted output -> downstream reference; missing profile makes zero requests PASS');
 }
 module.exports = { runDirectCase };

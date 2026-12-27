@@ -11,9 +11,9 @@
  */
 import { memo as reactMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals } from "@xyflow/react";
-import { CirclePlay, Image as ImageIcon, Music2 } from "lucide-react";
+import { CirclePlay, Image as ImageIcon, Music2, FileText, Box } from "lucide-react";
 import { jsx, jsxs } from "react/jsx-runtime";
-import { WANJUAN_RUNTIME_NODE_DATA_KEYS, wanjuanStripRuntimeNodeData } from "../lib/node-runtime-contract";
+import { WANJUAN_RUNTIME_NODE_DATA_KEYS, wanjuanStripRuntimeNodeData, WANJUAN_VIDEO_GENERATION_NODE_TYPES, WANJUAN_AUDIO_RUNTIME_NODE_TYPES } from "../lib/node-runtime-contract";
 
 /**
  * 节点连接柄：包装 @xyflow/react 的 Handle，提供大/小两种样式、
@@ -27,26 +27,16 @@ export const WanJuanNodeHandle = reactMemo(
       ...props
     }: any) => {
       let isLeft = props.position === `left`,
-        variantClass =
-        variant === `large` ?
-        `!relative !top-0 !left-0 !right-0 !bottom-0 !transform-none !bg-[#555] !w-2 !h-4 !border-[1px] !border-[#222] transition-all duration-200 shadow-[0_2px_8px_rgba(0,0,0,0.35)]` :
-        `!relative !top-0 !left-0 !right-0 !bottom-0 !transform-none !bg-[#555] !w-1.5 !h-3 !border-[1px] !border-[#222] transition-all duration-200 shadow-[0_2px_6px_rgba(0,0,0,0.3)]`,
-        sideClass = isLeft ?
-        `!rounded-r-none !rounded-l-full translate-x-[1px]` :
-        `!rounded-l-none !rounded-r-full -translate-x-[1px]`,
-        hoverClass =
-        variant === `large` ?
-        `group-hover:!w-3 group-hover:!h-3 group-hover:!rounded-full group-hover:!translate-x-0 group-hover:!bg-blue-500 group-hover:!border-white group-hover:!scale-[1.5] group-hover:!shadow-[0_0_15px_rgba(59,130,246,1)]` :
-        `group-hover:!w-2.5 group-hover:!h-2.5 group-hover:!rounded-full group-hover:!translate-x-0 group-hover:!bg-blue-500 group-hover:!border-white group-hover:!scale-[1.5] group-hover:!shadow-[0_0_10px_rgba(59,130,246,1)]`;
+        variantClass = variant === "large" ? "wj-pin" : "wj-pin wj-pin-small";
       return jsx(`div`, {
-        className: `absolute flex items-center ${isLeft ? `-left-[40px] w-[50px] pr-[10px] justify-end` : `-right-[40px] w-[50px] pl-[10px] justify-start`} h-[50px] -translate-y-1/2 z-[90] cursor-crosshair group`,
+        className: `wj-pin-area absolute flex items-center ${isLeft ? `-left-[40px] w-[50px] pr-[10px] justify-end` : `-right-[40px] w-[50px] pl-[10px] justify-start`} h-[50px] -translate-y-1/2 z-[90] cursor-crosshair group`,
         style: {
           top: props.style?.top || `50%`
         },
         title: title,
         children: jsx(Handle, {
           ...props,
-          className: `${variantClass} ${sideClass} ${hoverClass} ${className}`,
+          className: `${variantClass} ${className}`,
           style: void 0,
         }),
       });
@@ -205,6 +195,11 @@ export const WanJuanRenderLiteNode = reactMemo(({
       color = WanJuanNodeStatusColor(data),
       hasVideo = !!data.videoUrl || data.mediaKind === `video`,
       hasAudio = !!data.audioUrl || data.mediaKind === `audio`,
+      placeholderIcon = hasVideo ? CirclePlay : hasAudio ? Music2 : data.imageUrl || data.mediaKind === 'image' ? ImageIcon :
+        WANJUAN_VIDEO_GENERATION_NODE_TYPES.has(nodeType) ? CirclePlay :
+        WANJUAN_AUDIO_RUNTIME_NODE_TYPES.has(nodeType) ? Music2 :
+        nodeType === 'textNode' || data.mediaKind === 'text' ? FileText :
+        nodeType === 'promptNode' || nodeType === 'imageNode' ? ImageIcon : Box,
       previewUrl = data.thumbnailUrl || (!hasVideo && !hasAudio ? data.imageUrl || (data.mediaKind === `image` ? data.url : ``) : ``),
       [previewFailed, setPreviewFailed] = useState(!1),
       hasPreview = !!previewUrl && !previewFailed;
@@ -234,8 +229,8 @@ export const WanJuanRenderLiteNode = reactMemo(({
                   jsxs(`div`, {
                     className: `wanjuan-render-lite-placeholder`,
                     children: [
-                      hasVideo ? jsx(CirclePlay, { size: 24 }) : hasAudio ? jsx(Music2, { size: 22 }) : jsx(ImageIcon, { size: 22 }),
-                      jsx(`span`, { children: hasVideo ? `视频结果` : hasAudio ? `音频结果` : `图片结果` }),
+                      jsx(placeholderIcon, { size: 22 }),
+                      (hasVideo || hasAudio || data.imageUrl) && jsx(`span`, { children: hasVideo ? `视频结果` : hasAudio ? `音频结果` : `图片结果` }),
                     ],
                   }),
                 hasVideo && hasPreview && jsx(`span`, {

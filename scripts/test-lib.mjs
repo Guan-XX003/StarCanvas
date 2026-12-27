@@ -349,8 +349,8 @@ async function run() {
   check("tianji virtual group sends generated name", nativePanelSource.includes("params: { name: groupName }"), true);
   check("tianji panel blocks task query without task credentials", nativePanelSource.includes("!bytedToken.trim() && !portraitTaskId.trim()"), true);
   check("tianji panel exposes local preview actions", nativePanelSource.includes("选择预览") && nativePanelSource.includes("更换预览") && nativePanelSource.includes("清除预览"), true);
-  check("tianji local preview stays out of generation preview metadata", videoNodeSource.includes("tianjiPortraitLocalPreviewUrl") && !videoNodeSource.includes("tianjiPortraitPreviewUrl: resource.url"), true);
-  check("tianji picker visibly disables non-Active portraits", videoNodeSource.includes("portraitAvailability !== `ready`") && videoNodeSource.includes("`处理失败`") && videoNodeSource.includes("`审核中`"), true);
+  check("canvas no longer exposes legacy portrait selection or preview fields", /tianji|天玑真人|天机真人/i.test(videoNodeSource), false);
+  check("regular Seedance portrait picker is still present", videoNodeSource.includes("seedancePortraitPickerOpen") && videoNodeSource.includes("seedanceNodeVirtualPortraits"), true);
   check("tianji reference dedupe prioritizes final portrait id", videoGenerationSource.includes("String(reference?.tianjiPortraitAssetId || ``).trim() === tianjiPortraitAssetId"), true);
   check("tianji preload persists portrait task id", preloadPanelSource.includes("tianjiSeedancePortraitTaskId"), true);
   check("tianji preload supports explicit form encoding", preloadPanelSource.includes('encoding = "json"') && preloadPanelSource.includes('headers["Content-Type"] = "application/x-www-form-urlencoded"'), true);

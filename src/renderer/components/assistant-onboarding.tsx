@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {createPortal} from 'react-dom';
 import {useAssistantDesktopWindow} from '../hooks/useAssistantDesktopWindow';
@@ -59,9 +60,9 @@ const connectionCopy = {
 
 const copy = {
   "zh-CN": {
-    title: "欢迎来到 StarCanvas", subtitle: "先连接你的智能助手", intro: "智能助手将帮助你配置模型与排查问题",
+    title: "欢迎来到 StarCanvas", subtitle: "连接画布模型", intro: "已有服务商？只填请求地址和密钥，就能自动配置模型。", quick: "自动配置画布模型", optional: "智能助手（可选）",
     account: "StarCanvas 账号", accountDetail: "用于应用与云功能", provider: "DeepSeek 账号", providerDetail: "用于智能助手模型",
-    signIn: "登录 DeepSeek", pending: "官方授权接入尚在验证中", useKey: "使用 API Key 配置", later: "稍后配置",
+    signIn: "登录 DeepSeek", pending: "官方授权接入尚在验证中", useKey: "用 API 密钥配置助手", later: "稍后配置",
     browser: "正式授权将通过官方页面完成", cost: "模型调用可能产生费用", open: "打开智能助手引导", close: "关闭",
     drawer: "智能助手", preparing: "配置引导", hello: "我可以引导你接入图片或视频模型。", ask: "粘贴 API 文档链接，继续到配置管家。",
     docs: "公开 API 文档链接", placeholder: "https://...", continue: "继续到配置管家", configure: "配置管家的手动模型",
@@ -70,9 +71,9 @@ const copy = {
     keyLabel: "DeepSeek API Key", keySave: "安全保存并开始", keyEdit: "更换 API Key", keyRemove: "移除 API Key", keySaved: "密钥已保存", keyGet: "前往 DeepSeek 开放平台获取 Key", keyGetHint: "在官方平台登录并创建 API Key，然后返回这里粘贴；账号登录不会自动生成 Key。", keyOpenError: "无法打开浏览器，请手动访问 platform.deepseek.com/api_keys。", keyHint: "密钥由系统安全存储保护，发送消息会调用 DeepSeek 并可能产生费用。", runtimeMissing: "当前设备缺少兼容的主智能体运行时，请更新应用或联系开发者。", chatPlaceholder: "输入问题，向助手发送…", chatSend: "发送", chatWorking: "正在思考…", chatStop: "停止生成", chatStopping: "正在停止…", chatStopped: "已停止并重置会话；已发往上游的请求仍可能计费。", chatError: "助手暂时无法完成请求。请检查密钥、网络和 Harness 版本；对话会话已重置。", chatNote: "支持对话、页面跳转和确认后创建节点；建议内容可先编辑，不会自动开始生成。对话会发送至 DeepSeek；运行期间保存在本机临时目录，异常退出可能留下临时文件。", configureModel: "配置图片或视频模型", keyCancel: "取消更换", openApi: "打开 API 配置", openModels: "打开模型配置",
   },
   "zh-TW": {
-    title: "歡迎來到 StarCanvas", subtitle: "先連接你的智慧助手", intro: "智慧助手將幫助你設定模型與排查問題",
+    title: "歡迎來到 StarCanvas", subtitle: "連接畫布模型", intro: "已有服務商？只需填寫位址和金鑰，即可自動設定模型。", quick: "自動設定畫布模型", optional: "智慧助手（選用）",
     account: "StarCanvas 帳號", accountDetail: "用於應用程式與雲端功能", provider: "DeepSeek 帳號", providerDetail: "用於智慧助手模型",
-    signIn: "登入 DeepSeek", pending: "官方授權接入仍在驗證中", useKey: "使用 API Key 設定", later: "稍後設定",
+    signIn: "登入 DeepSeek", pending: "官方授權接入仍在驗證中", useKey: "用 API 金鑰設定助理", later: "稍後設定",
     browser: "正式授權將透過官方頁面完成", cost: "模型呼叫可能產生費用", open: "開啟智慧助手引導", close: "關閉",
     drawer: "智慧助手", preparing: "設定引導", hello: "我可以引導你接入圖片或影片模型。", ask: "貼上 API 文件連結，繼續到設定管家。",
     docs: "公開 API 文件連結", placeholder: "https://...", continue: "繼續到設定管家", configure: "設定管家的手動模型",
@@ -81,9 +82,9 @@ const copy = {
     keyLabel: "DeepSeek API Key", keySave: "安全儲存並開始", keyEdit: "更換 API Key", keyRemove: "移除 API Key", keySaved: "金鑰已儲存", keyGet: "前往 DeepSeek 開放平台取得金鑰", keyGetHint: "在官方平台登入並建立 API Key，然後回到這裡貼上；帳號登入不會自動建立金鑰。", keyOpenError: "無法開啟瀏覽器，請手動前往 platform.deepseek.com/api_keys。", keyHint: "金鑰由系統安全儲存保護，傳送訊息會呼叫 DeepSeek 並可能產生費用。", runtimeMissing: "目前裝置缺少相容的主智慧助手執行環境，請更新應用程式或聯絡開發者。", chatPlaceholder: "輸入問題，傳送給助手…", chatSend: "傳送", chatWorking: "正在思考…", chatStop: "停止產生", chatStopping: "正在停止…", chatStopped: "已停止並重設對話；已傳送至上游的請求仍可能計費。", chatError: "助手暫時無法完成請求。請檢查金鑰、網路和 Harness 版本；對話工作階段已重設。", chatNote: "支援對話、頁面跳轉及確認後建立節點；建議內容可先編輯，不會自動開始產生。對話會傳送至 DeepSeek；運行期間保存在本機暫存目錄，異常結束可能留下暫存檔案。", configureModel: "設定圖片或影片模型", keyCancel: "取消更換", openApi: "開啟 API 設定", openModels: "開啟模型設定",
   },
   "en-US": {
-    title: "Welcome to StarCanvas", subtitle: "Connect your assistant", intro: "Get help configuring models and diagnosing issues",
+    title: "Welcome to StarCanvas", subtitle: "Connect canvas models", intro: "Enter your provider’s address and API key to set up models automatically.", quick: "Auto-configure canvas models", optional: "Assistant (optional)",
     account: "StarCanvas account", accountDetail: "For app and cloud features", provider: "DeepSeek account", providerDetail: "For the assistant model",
-    signIn: "Sign in to DeepSeek", pending: "Official authorization is being verified", useKey: "Configure with an API key", later: "Set up later",
+    signIn: "Sign in to DeepSeek", pending: "Official authorization is being verified", useKey: "Use an API key for the assistant", later: "Set up later",
     browser: "Authorization will use the official page", cost: "Model usage may incur charges", open: "Open assistant guide", close: "Close",
     drawer: "Assistant", preparing: "Setup guide", hello: "I can guide you through connecting an image or video model.", ask: "Paste an API documentation link to continue to Configuration Butler.",
     docs: "Public API documentation URL", placeholder: "https://...", continue: "Open Configuration Butler", configure: "Configure the manual butler model",
@@ -93,10 +94,10 @@ const copy = {
   },
 };
 
-export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady = ready, settingsUnavailable = false, hasConfiguration, language, themeMode, autoDownloadGeneratedResults, canSetPreference, canNavigateLocal, onNavigationNotice, activeView, activeSettingsTab, projectId, projectName, getCanvasNodePlacement, onOpenSetup, onOpenModels, onOpenAgents, onOpenResources, onOpenCanvas, onOpenWorkspace, onOpenAccount, onOpenAppearance, configurationOwner, launcherHost, taskDrawerOpen=false, onCloseTaskDrawer, readFailedNodeTask, workbench: workbenchRequested = false, onOpenRoles, agentWorkspace, getCanvasPlanController, onCanvasPlanApplied }: {
+export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady = ready, settingsUnavailable = false, hasConfiguration, language, themeMode, autoDownloadGeneratedResults, canSetPreference, canNavigateLocal, canConnectModels, onNavigationNotice, activeView, activeSettingsTab, projectId, projectName, getCanvasNodePlacement, onOpenSetup, onOpenModels, onOpenAgents, onOpenResources, onOpenCanvas, onOpenWorkspace, onOpenAccount, onOpenAppearance, configurationOwner, launcherHost, taskDrawerOpen=false, onCloseTaskDrawer, readFailedNodeTask, workbench: workbenchRequested = false, onOpenRoles, agentWorkspace, getCanvasPlanController, onCanvasPlanApplied }: {
   ready: boolean; tasksReady?: boolean; navigationReady?: boolean; settingsUnavailable?: boolean; hasConfiguration: boolean; language: string; activeView: string; activeSettingsTab: string; projectId: string; projectName: string;
   themeMode?: string; autoDownloadGeneratedResults?: boolean; canSetPreference?: boolean;
-  canNavigateLocal?: boolean; onNavigationNotice?: (message:string) => void;
+  canNavigateLocal?: boolean; canConnectModels?: boolean; onNavigationNotice?: (message:string) => void;
   getCanvasNodePlacement?: (projectId:string)=>{x:number;y:number}|null;
   onOpenSetup: () => void; onOpenModels: () => void; onOpenAgents: () => void; onOpenResources: () => void; onOpenCanvas: () => void; onOpenWorkspace: () => void; onOpenAccount: () => void; onOpenAppearance: () => void;
   configurationOwner?:any;
@@ -117,6 +118,7 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
   const workbench=workbenchRequested&&!desktop.host;
   useEffect(()=>{if(desktop.host&&workbenchRequested)void desktop.focus();},[workbenchRequested,desktop.host]);
   const avatarInput=useRef<HTMLInputElement>(null);
+  const [showAssistantOptions, setShowAssistantOptions] = useState(false);
   const [welcome, setWelcome] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const workspace = useAssistantWorkspace(ready && (drawer || workbench || !!desktop.host), projectId);
@@ -1391,15 +1393,24 @@ export function AssistantOnboarding({ ready, tasksReady = ready, navigationReady
     />}
     {welcome && <div className="wj-welcome-backdrop"><div className="wj-welcome" role="dialog" aria-modal="true" aria-labelledby="wj-welcome-title" tabIndex={-1} ref={dialogRef}>
       <div className="wj-welcome-brand"><span className="wj-assistant-icon"><Sparkles size={22} /></span>StarCanvas</div>
-      <h1 id="wj-welcome-title">{t.title}</h1><h2>{t.subtitle}</h2><p className="wj-welcome-intro">{t.intro}</p>
+      <h1 id="wj-welcome-title">{t.title}</h1>{canConnectModels && <>
+        <p className="wj-welcome-intro">{t.intro}</p>
+        <button type="button" className="wj-assistant-primary" disabled={authPhase !== "idle"} onClick={() => {
+          dismiss(); setKey(""); setDrawer(false); onOpenModels(); if (desktop.host) void desktop.focusMain();
+        }}>{t.quick}</button>
+        <button type="button" className="wj-welcome-divider" disabled={authPhase !== "idle"} aria-expanded={showAssistantOptions}
+          onClick={() => setShowAssistantOptions(!showAssistantOptions)}>{t.optional}<ChevronDown size={14}/></button>
+      </>}
+      {(!canConnectModels || showAssistantOptions) && <>
       <div className="wj-welcome-accounts"><div><MessageSquare size={22} /><span><strong>{t.account}</strong><small>{t.accountDetail}</small></span></div><div><Sparkles size={22} /><span><strong>{t.provider}</strong><small>{t.providerDetail}</small></span></div></div>
-      <button type="button" className="wj-assistant-primary" disabled={authPhase !== "idle"} onClick={startAccount}>{t.signIn}</button>
+      <button type="button" className={canConnectModels ? "wj-assistant-secondary" : "wj-assistant-primary"} disabled={authPhase !== "idle"} onClick={startAccount}>{t.signIn}</button>
       <p className="wj-welcome-pending">{accountText.experimental}</p>
       {authPhase !== "idle" && <><p className="wj-welcome-pending" role="status">{authPhase === "committing" ? accountText.committing : accountText.waiting}</p><button type="button" className="wj-assistant-text-button" disabled={authPhase === "committing"} onClick={cancelAccount}>{accountText.cancel}</button></>}
       {chatError && <p className="wj-assistant-error" role="alert">{chatError}</p>}
       <button type="button" className="wj-assistant-secondary" disabled={authPhase !== "idle"} onClick={openKeySetup}>{t.useKey}</button>
-      <button type="button" className="wj-assistant-text-button" disabled={authPhase !== "idle"} onClick={dismiss}>{t.later}</button>
       <div className="wj-welcome-notes"><p><ExternalLink size={15} />{t.browser}</p><p><BookOpenText size={15} />{t.cost}</p></div>
+      </>}
+      <button type="button" className="wj-assistant-text-button" disabled={authPhase !== "idle"} onClick={dismiss}>{t.later}</button>
     </div></div>}
   </>;
   return <>{toolbarLauncher}{desktop.host?<>

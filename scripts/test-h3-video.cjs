@@ -16,7 +16,7 @@ for (const extension of ['.ts', '.tsx']) {
 }
 const originalLoad = Module._load;
 Module._load = function (name, parent, isMain) {
-  if (name === 'react') return { ...originalLoad.apply(this, arguments), useCallback: (fn) => fn };
+  if (name === 'react') return { ...originalLoad.apply(this, arguments), useCallback: (fn) => fn, useRef: current => ({ current }) };
   return originalLoad.apply(this, arguments);
 };
 
@@ -73,6 +73,7 @@ function mediaFixture(kind, { imageUrl = 'data:image/png;base64,aGVsbG8=', stale
 
 async function runCase({
   model = H3_MODEL,
+  videoModelList,
   profileName,
   profile,
   prompt = 'Synthetic text-only test',
@@ -86,6 +87,8 @@ async function runCase({
   staleOriginalImageUrl = '',
   uploadedReferenceUrl = 'https://fixture.invalid/uploaded',
   previousResult = false,
+  previousController,
+  initialTasks = [],
   productionGate = false,
   pollPayloads = [{ status: 'completed', progress: 100, url: 'https://fixture.invalid/result.mp4' }],
   submitPayload = { id: 'fixture-task', status: 'queued' },
@@ -143,7 +146,7 @@ async function runCase({
       ? { ...node, data: { ...node.data, selectedContextResources: [contextFor(staleContextKind)] } }
       : node);
   }
-  let tasks = [];
+  let tasks = initialTasks.slice();
   const requests = [];
   const notices = [];
   const taskSnapshots = [];
@@ -179,7 +182,7 @@ async function runCase({
   const { generateVideo } = useVideoGeneration({
     videoApiKey: 'fixture-key',
     videoApiUrl: apiUrl,
-    videoModel: model,
+    videoModel: videoModelList || model,
     videoDurations: '4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15',
     apiConfigs,
     videoModelApiBindings: apiBindings,
@@ -195,7 +198,7 @@ async function runCase({
     setEdges: (fn) => { edges = typeof fn === 'function' ? fn(edges) : fn; },
     updateTaskList: (fn) => { tasks = typeof fn === 'function' ? fn(tasks) : fn; taskSnapshots.push(JSON.stringify(tasks)); },
     addGeneratedAsset: (...args) => generatedAssets.push(args),
-    abortControllersRef: { current: new Map() },
+    abortControllersRef: { current: new Map(previousController ? [['video-test', previousController]] : []) },
     canvasStateKeyPrefix: 'fixture-',
     localforageModule: { default: { getItem: async () => stored, setItem: async (_, value) => { stored = value; } } },
     nodesRef,
@@ -489,10 +492,112 @@ async function main() {
   assert.equal(unknown.requests.length, 0, 'unbound video must not submit a guessed protocol');
   assert.equal(unknown.uploadCalls, 0);
   assert.equal(unknown.node.data.videoUrl, 'https://fixture.invalid/previous-result.mp4', 'preflight must preserve the old result');
-  assert.ok(unknown.notices.some((text) => text.includes('尚未选择视频请求协议')));
+  assert.ok(unknown.notices.includes('视频请求协议缺失或不匹配'));
+  assert.equal(unknown.tasks[0].assistantLocalProblem, 'missing_protocol');
+  assert.equal(unknown.node.data.assistantFailedTaskId, unknown.tasks[0].id);
+
+  const previousTask = { id: 'existing-run', status: 'running', projectId: 'fixture-project', nodeId: 'video-test' };
+  for (const rejected of [
+    { model: 'unknown-video-fixture', profileName: '' },
+    { model: 'doubao-seedance-2-5-260628', nodeType: 'seedanceNode', profileName: '',
+      apiUrl: 'https://ark.cn-beijing.volces.com/api/v3', duration: '31' },
+  ]) {
+    const previousController = new AbortController();
+    const result = await runCase({ ...rejected, previousController, initialTasks: [previousTask],
+      nodeData: { loading: true, taskId: previousTask.id } });
+    assert.equal(result.requests.length, 0);
+    assert.equal(previousController.signal.aborted, false, 'invalid requests cannot abort a working run');
+    assert.deepEqual(result.tasks, [previousTask]);
+    assert.equal(result.node.data.taskId, previousTask.id);
+    assert.equal(result.node.data.loading, true);
+    assert.ok(result.notices.length);
+  }
+
+  const replaced = new AbortController();
+  const foreign = { ...previousTask, projectId: 'other', id: 'other-task' };
+  const valid = await runCase({ previousController: replaced, initialTasks: [previousTask, foreign] });
+  assert.equal(replaced.signal.aborted, true);
+  assert.equal(valid.tasks.find(t => t.id === previousTask.id).supersededByNewRun, true);
+  assert.deepEqual(valid.tasks.find(t => t.id === foreign.id), foreign);
+  assert.equal(valid.node.data.videoUrl, 'https://fixture.invalid/result.mp4');
+
+  const {familyVideoProtocol} = require('../src/renderer/lib/video-family-presets.ts');
+  for (const [model, nodeType, quality] of [
+    ['cc-sd2-mini-480','seedanceNode','480p'], ['ch1307-sd-2.5-720p','seedanceNode','720p'],
+    ['cc-sd2.6-4k','seedanceNode','4k'], ['cc-muse2','videoNode','720p'],
+    ['zyg-muse-video-v2','videoNode','1080p'], ['muse-video','videoNode',undefined],
+  ]) {
+    const seed = nodeType === 'seedanceNode';
+    const fixture = {model,nodeType,videoModelList:'cc-muse2',profileName:'fixture',profile:familyVideoProtocol(model),
+      nodeData:seed ? {selectedResolution:quality,seedanceModel:model} : {},
+      ratio:'9:16',duration:'8',resolution:seed?'9:16':quality};
+    const res=await runCase(fixture);
+    assert.equal(res.requests[0]?.url,'https://fixture.invalid/v1/videos',JSON.stringify(res.notices));
+    const body=JSON.parse(res.requests[0].init.body);
+    assert.equal(body.model,model);
+    assert.equal(body.seconds,8);
+    assert.equal(body.resolution,quality);
+    assert.equal(body.ratio||body.aspect_ratio,'9:16');
+    assert.equal(body.size,undefined);
+    assert.equal(res.requests[1].url,'https://fixture.invalid/v1/videos/fixture-task');
+    assert.equal(res.node.data.videoUrl,'https://fixture.invalid/result.mp4');
+    const chain=await runCase({...fixture,ratio:null,resolution:seed?'9:16':'1280x720',
+      nodeData:{...fixture.nodeData,selectedVideoQuality:quality,selectedAspectRatio:'9:16'}});
+    assert.deepEqual(JSON.parse(chain.requests[0].init.body),body);
+    const wrong=await runCase({...fixture,nodeType:seed?'videoNode':'seedanceNode',mediaKind:'image'});
+    assert.equal(wrong.requests.length+wrong.uploadCalls,0);
+    assert.ok(wrong.notices.some(text=>text.includes('即梦')));
+    const invalid=await runCase({...fixture,duration:'99',mediaKind:'image'});
+    assert.equal(invalid.requests.length+invalid.uploadCalls,0);
+  }
+
+  const {catalogVideoContract} = require('../src/renderer/lib/video-catalog-contract.ts');
+  for (const [model,nodeType] of [['sd2.6','seedanceNode'],['muse-video','videoNode'],['veo-3','videoNode']]) {
+    const schema={parameters:{properties:{duration:{type:'string',enum:['4','8']},ratio:{enum:['9:16']},resolution:{enum:['1080P']}}}};
+    const profile=catalogVideoContract(model,schema,['json-video']);
+    const args={model,nodeType,profileName:'declared',profile,duration:'8',ratio:'9:16',
+      resolution:nodeType==='seedanceNode'?'9:16':'1080P',nodeData:{selectedResolution:'1080P'}};
+    const parsed=await runCase(args);
+    assert.deepEqual(JSON.parse(parsed.requests[0].init.body),{model,prompt:'Synthetic text-only test',duration:'8',ratio:'9:16',resolution:'1080P'});
+    const blocked=await runCase({...args,duration:'6'});
+    assert.equal(blocked.requests.length+blocked.uploadCalls,0);
+    const form=catalogVideoContract(model,{parameters:{size:['720x1280'],seconds:[4,8]}},['multipart-video']);
+    const data=await runCase({...args,profile:form,resolution:'720x1280'});
+    const body=data.requests[0].init.body;
+    assert.equal(body.get('size'),'720x1280');
+    assert.equal(body.get('seconds'),'8');
+    assert.equal(body.has('ratio')||body.has('resolution')||body.has('aspect_ratio'),false);
+    assert.equal((await runCase({...args,profile:form,resolution:'1280x720'})).requests.length,0);
+  }
+  const blockedRefs = await runCase({model:'cc-sd2-mini-720',nodeType:'seedanceNode',profileName:'fixture',
+    profile:familyVideoProtocol('cc-sd2-mini-720'), mediaKind:'video'});
+  assert.equal(blockedRefs.requests.length + blockedRefs.uploadCalls,0);
+  assert.match(blockedRefs.node.data.errorMessage,/不支持这组参考素材/);
+  const noBinding = await runCase({model:'cc-sd2.6-4k',nodeType:'seedanceNode',profileName:'',
+    apiConfigs:[{id:'volcengine-ark',url:'https://ark.cn-beijing.volces.com/api/v3',key:'fixture'}]});
+  assert.equal(noBinding.requests.length,0);
+  assert.match(noBinding.notices.join(''),/重新检测/);
+  const arkPath = "/api/v3/contents/generations/tasks";
+  const native = await runCase({
+    model:"sd2.6",nodeType:"seedanceNode",profileName:"declared",
+    profile:catalogVideoContract("sd2.6",{content_type:"application/json"},[arkPath]),
+    apiUrl:"https://fixture-other.invalid/proxy",duration:"5",ratio:"9:16",nodeData:{selectedResolution:"720P"},
+    pollPayloads:[{status:"succeeded",content:{video_url:"https://fixture.invalid/result.mp4"}}],
+  });
+  assert.equal(native.node.data.errorMessage,undefined,native.node.data.errorMessage);
+  const nativeBody = JSON.parse(native.requests[0].init.body);
+  assert.deepEqual([nativeBody.model,nativeBody.ratio,nativeBody.resolution,nativeBody.duration],["sd2.6","9:16","720P",5]);
+  assert.equal(native.requests[0].url,"https://fixture-other.invalid/proxy"+arkPath);
+  assert.equal(native.requests.at(-1).url,"https://fixture-other.invalid/proxy"+arkPath+"/fixture-task");
+  const {resolveSeedanceTaskPollUrl}=require("../src/renderer/lib/global-config.ts");
+  assert.equal(resolveSeedanceTaskPollUrl("https://fixture-other.invalid/proxy","fixture-task",arkPath+"/{taskId}"),native.requests.at(-1).url);
+  const {wanjuanTaskUsesSeedanceSlot}=require("../src/renderer/lib/video-task.ts");
+  for (const provider of ["seedance","video"]) {
+    assert.equal(wanjuanTaskUsesSeedanceSlot({provider,modelName:"sd2.6"},{type:"seedanceNode"}),provider==="seedance");
+  }
 
   const seedance25 = await runCase({
-    model: 'doubao-seedance-2-5-260628', profileName: '',
+    model: 'doubao-seedance-2-5-260628', nodeType: 'seedanceNode', profileName: '',
     apiUrl: 'https://ark.cn-beijing.volces.com/api/v3', duration: '20',
     pollPayloads: [{ status: 'succeeded', content: { video_url: 'https://fixture.invalid/result.mp4' } }],
   });
@@ -507,17 +612,23 @@ async function main() {
   assert.equal(seedance25.requests.at(-1).url, 'https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks/fixture-task');
   assert.equal(seedance25.node.data.videoUrl, 'https://fixture.invalid/result.mp4');
   for(const terminalStatus of ['failed','cancelled']){
-    const terminal=await runCase({model:'doubao-seedance-2-5-260628',profileName:'',apiUrl:'https://ark.cn-beijing.volces.com/api/v3',duration:'20',pollPayloads:[{status:terminalStatus,content:{video_url:'https://fixture.invalid/stale.mp4'}}]});
+    const terminal=await runCase({model:'doubao-seedance-2-5-260628',nodeType:'seedanceNode',profileName:'',apiUrl:'https://ark.cn-beijing.volces.com/api/v3',duration:'20',pollPayloads:[{status:terminalStatus,content:{video_url:'https://fixture.invalid/stale.mp4'}}]});
     assert.equal(terminal.tasks[0].status,terminalStatus);assert.notEqual(terminal.node.data.videoUrl,'https://fixture.invalid/stale.mp4');assert.equal(terminal.generatedAssets.length,0);assert.equal(terminal.requests.length,2);
   }
+  // Only an approved automation run can still enter the legacy provider.
+  const {createApplicationGenerationExecution} = require('../src/renderer/lib/application-generation-execution.ts');
+  const approvedTianji = () => createApplicationGenerationExecution(() => {}, () => {}, {
+    kind: 'tianji', model: 'fixture-model', resolution: '720p', duration: 5,
+    aspectRatio: '16:9', mode: 'text-to-video', generateAudio: true, watermark: false,
+  });
   for(const terminalStatus of ['failed','cancelled','cancel']){
-    const terminal=await runCase({nodeType:'seedanceNode',model:'fixture-model',profileName:'',tianjiMode:true,pollPayloads:[{code:200,status:terminalStatus,video_url:'https://fixture.invalid/stale.mp4',message:'PRIVATE_TIANJI_ERROR'}]});
+    const terminal=await runCase({nodeType:'seedanceNode',model:'fixture-model',profileName:'',tianjiMode:true,execution:approvedTianji(),pollPayloads:[{code:200,status:terminalStatus,video_url:'https://fixture.invalid/stale.mp4',message:'PRIVATE_TIANJI_ERROR'}]});
     assert.equal(terminal.tasks.length,1,'Tianji terminal result does not add a duplicate local failure');assert.equal(terminal.tasks[0].status,terminalStatus==='failed'?'failed':'cancelled');assert.notEqual(terminal.node.data.videoUrl,'https://fixture.invalid/stale.mp4');assert.equal(terminal.generatedAssets.length,0);assert.equal(terminal.requests.length,2);assert.doesNotMatch(JSON.stringify({task:terminal.tasks[0].errorMsg,node:terminal.node.data.errorMessage,notices:terminal.notices}),/PRIVATE_TIANJI_ERROR/);
     assert.equal(terminal.stored.nodes[0].data.loading,false,'terminal status is persisted for the matching node');
   }
-  const tianjiStopped=await runCase({nodeType:'seedanceNode',model:'fixture-model',profileName:'',tianjiMode:true,tianjiStaleStop:true,pollPayloads:[{code:200,status:'failed',message:'PRIVATE_TIANJI_ERROR'}]});
+  const tianjiStopped=await runCase({nodeType:'seedanceNode',model:'fixture-model',profileName:'',tianjiMode:true,execution:approvedTianji(),tianjiStaleStop:true,pollPayloads:[{code:200,status:'failed',message:'PRIVATE_TIANJI_ERROR'}]});
   assert.equal(tianjiStopped.tasks.length,1);assert.equal(tianjiStopped.tasks[0].stoppedByUser,true);assert.equal(tianjiStopped.tasks[0].errorMsg,'已取消');assert.equal(tianjiStopped.node.data.errorMessage,'已取消');assert.equal(tianjiStopped.stored.nodes[0].data.errorMessage,'已取消');
-  const tianjiRebound=await runCase({nodeType:'seedanceNode',model:'fixture-model',profileName:'',tianjiMode:true,tianjiReboundNode:true,pollPayloads:[{code:200,status:'failed'}]});
+  const tianjiRebound=await runCase({nodeType:'seedanceNode',model:'fixture-model',profileName:'',tianjiMode:true,execution:approvedTianji(),tianjiReboundNode:true,pollPayloads:[{code:200,status:'failed'}]});
   assert.equal(tianjiRebound.node.data.seedanceTaskId,'new-task');assert.equal(tianjiRebound.node.data.loading,true);assert.equal(tianjiRebound.stored.nodes[0].data.loading,true);
   for(const terminalStatus of ['failed','cancelled']){
     const terminal=await runCase({nodeType:'tongyiWanxiangNode',model:'wan-fixture',profileName:'',pollPayloads:[{status:terminalStatus,video_url:'https://fixture.invalid/stale.mp4'}]});
@@ -529,7 +640,7 @@ async function main() {
   }
 
   const invalidSeedance25 = await runCase({
-    model: 'doubao-seedance-2-5-260628', profileName: '',
+    model: 'doubao-seedance-2-5-260628', nodeType: 'seedanceNode', profileName: '',
     apiUrl: 'https://ark.cn-beijing.volces.com/api/v3', duration: '31', previousResult: true,
   });
   assert.equal(invalidSeedance25.requests.length, 0);

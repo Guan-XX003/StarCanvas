@@ -157,7 +157,7 @@ export function use_saveApiModelCloudSettings(deps: UseSaveApiModelCloudSettings
   const configurationEpoch = useRef(0);
   useLayoutEffect(()=>{configurationEpoch.current++;},[
     apiConfigs,activeStoredGlobalConfigId,storedGlobalConfigs,modelProtocolRegistry,
-    textModels,imageModels,videoModels,audioModels,ttsMusicModel,
+    textModels,imageModels,videoModels,seedanceModel,audioModels,ttsMusicModel,
     textModelApiBindings,imageModelApiBindings,videoModelApiBindings,audioModelApiBindings,
     textModelProtocolBindings,imageModelProtocolBindings,videoModelProtocolBindings,audioModelProtocolBindings,
     textApiConfigId,imageApiConfigId,videoApiConfigId,audioApiConfigId,

@@ -8,3 +8,5 @@ locally with zero network activity until the production relay contract and the
 `duration`-aware billing entry point are deployed and verified. Closed-network
 fixtures may exercise the text/media builders, but they are not production
 readiness evidence.
+
+A successful upload requires a nonempty, accessible direct link. Reject login pages, JSON errors, and invalid configured URL fields. A successful storage PUT alone does not establish a working link.

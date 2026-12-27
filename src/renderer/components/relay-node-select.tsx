@@ -1,21 +1,23 @@
 import {memo,useMemo,useSyncExternalStore,type ComponentType} from 'react';
 import {useReactFlow} from '@xyflow/react';
 import {listRelaySelections,relaySelectionKey,resolveRelaySelection,type RelayCapability} from '../lib/relay-catalog';
+import {videoNodeMismatch} from '../lib/video-model-routing';
 import {relayLabel,relayLabels} from './assistant-relay-import';
 import {readRelayVerification,subscribeRelayVerification,relayVerificationKey} from '../lib/relay-verification';
 
 const subscribe=(fn:()=>void)=>(globalThis as any).wanjuanI18nRuntime?.subscribe(fn)||(()=>{});
 const language=()=>(globalThis as any).wanjuanI18nRuntime?.getLanguage()||'zh-CN';
 const groups={
-  textNode:['text'],promptNode:['image'],videoNode:['video'],musicNode:['music'],ttsMusicNode:['audio'],audioNode:['audio'],
+  textNode:['text'],promptNode:['image'],videoNode:['video'],seedanceNode:['video'],musicNode:['music'],ttsMusicNode:['audio'],audioNode:['audio'],
 } as const;
 const speech:RelayCapability[]=['speech'],transcription:RelayCapability[]=['transcription'];
 const RelayNodeSelect=memo(function RelayNodeSelect({nodeId,type,data}:{nodeId:string;type:keyof typeof groups;data:any}){
   const locale=useSyncExternalStore(subscribe,language),t=relayLabels[locale]||relayLabels['zh-CN'];
   const {updateNodeData}=useReactFlow();
   const capability=type==='ttsMusicNode'||type==='audioNode'&&(data.audioMode==='tts'||data.mode==='ttsSpeech')?speech:type==='audioNode'?transcription:undefined;
-  const entries=useMemo(()=>listRelaySelections(data.apiConfigs,[...groups[type]],capability),[data.apiConfigs,type,capability]);
+  const entries=useMemo(()=>listRelaySelections(data.apiConfigs,[...groups[type]],capability).filter(entry=>!videoNodeMismatch(type,entry.value.model)),[data.apiConfigs,type,capability]);
   const verified=useSyncExternalStore(subscribeRelayVerification,readRelayVerification);
+  if(type==='seedanceNode'&&data.seedanceMode==='tianji')return null;
   if(!entries.length&&!data.relaySelection)return null;
   const label=locale==='en-US'?'Model and relay':locale==='zh-TW'?'模型與渠道':'模型与渠道';
   const selected=data.relaySelection?relaySelectionKey(data.relaySelection):'';

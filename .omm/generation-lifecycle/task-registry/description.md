@@ -87,3 +87,17 @@ into chat/model context. A selected failed card requests only that exact task's
 allowlisted diagnostic, inserts an editable draft, and never auto-sends/retries.
 HTTP-only parameter/endpoint/server categories are explicitly possible causes,
 not proof of a specific field or of upstream acceptance.
+
+Stopping and superseding target active records for the originating project and
+node. Stop also accepts a matching task ID for a same-project record without a
+node ID. A late progress update cannot resume a stopped or superseded attempt.
+The retry confirmation must still own the retained entry at submission time,
+including the original 30-minute expiry.
+Video route and duration validation precedes replacement of a running attempt.
+Text requests retain their own abort controller through response parsing and
+release it on exit only if still owned. A late result may update the original
+task record, but cannot overwrite a replacement run or another project's text.
+
+Use the recorded video transport for task reattachment on Jimeng nodes. Generic
+video jobs retain taskId and native Seedance jobs use seedanceTaskId. For a
+declared Ark v3 route retain the local poll path for a later manual refresh.

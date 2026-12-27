@@ -9,6 +9,8 @@
  * 纯逻辑模块，无 React / JSX 依赖。
  */
 
+import { isSeedanceVideo } from "./video-model-routing";
+
 /** 节点数据对象（画布节点上的 data 字段），字段较为动态，故用宽松类型。 */
 type WanjuanNodeData = Record<string, any>;
 
@@ -64,6 +66,11 @@ export function wanjuanCloneNodeDataForClipboard(
     `taskId`,
     `seedanceTaskId`,
     `audioTaskId`,
+    `assistantFailedTaskId`,
+    `remoteTaskId`,
+    `tianjiExecuteId`,
+    `manuallyStopped`,
+    `statusText`,
     `videoUrl`,
     `imageUrl`,
     `audioUrl`,
@@ -97,16 +104,16 @@ export function wanjuanVideoTaskMatchesNodeByPrompt(
   if (task.nodeId === node.id) return true;
   let provider = String(task.provider || ``).toLowerCase(),
     taskModel = String(task.modelName || task.model || ``).trim(),
-    nodeVideoModel = String(node.data?.videoModel || ``).trim();
+    nodeVideoModel = String(node.data?.relaySelection?.model || node.data?.selectedModel || node.data?.videoModel || ``).trim();
   if (taskModel && nodeVideoModel && taskModel !== nodeVideoModel) return false;
   if (node.type === `seedanceNode`)
-    return provider === `seedance` || /seedance|doubao/i.test(taskModel);
+    return provider === `seedance` || isSeedanceVideo(taskModel);
   if (node.type === `tongyiWanxiangNode`)
     return provider === `tongyi-wanxiang` || /wanx|wan\d|tongyi/i.test(taskModel);
   if (node.type === `videoNode`)
     return (task.type === `video` || task.customOutputType === `video`) &&
       provider !== `seedance` &&
-      !/seedance|doubao/i.test(taskModel);
+      !isSeedanceVideo(taskModel);
   return false;
 }
 
@@ -125,16 +132,16 @@ export function wanjuanVideoTaskCanAttachToNode(
   if (task.nodeId === node.id) return true;
   let provider = String(task.provider || ``).toLowerCase(),
     taskModel = String(task.modelName || task.model || ``).trim(),
-    nodeVideoModel = String(node.data?.videoModel || ``).trim();
+    nodeVideoModel = String(node.data?.relaySelection?.model || node.data?.selectedModel || node.data?.videoModel || ``).trim();
   if (taskModel && nodeVideoModel && taskModel !== nodeVideoModel) return false;
   if (node.type === `seedanceNode`)
-    return provider === `seedance` || /seedance|doubao/i.test(taskModel);
+    return provider === `seedance` || isSeedanceVideo(taskModel);
   if (node.type === `tongyiWanxiangNode`)
     return provider === `tongyi-wanxiang` || /wanx|wan\d|tongyi/i.test(taskModel);
   if (node.type === `videoNode`)
     return (task.type === `video` || task.customOutputType === `video`) &&
       provider !== `seedance` &&
-      !/seedance|doubao/i.test(taskModel);
+      !isSeedanceVideo(taskModel);
   return false;
 }
 
@@ -159,7 +166,9 @@ export function wanjuanBuildReferenceMediaEntries(
 export function wanjuanTaskUsesSeedanceSlot(task: any, node: any): boolean {
   let provider = String(task?.provider || ``).toLowerCase(),
     modelName = String(task?.modelName || task?.model || ``).toLowerCase();
-  return provider.includes(`seedance`) || (node?.type === `seedanceNode` && /seedance|doubao/.test(modelName));
+  // A Jimeng picker can also submit through a standard video gateway.
+  if (provider === "video") return false;
+  return provider.includes("seedance") || (node?.type === "seedanceNode" && isSeedanceVideo(modelName));
 }
 
 /**

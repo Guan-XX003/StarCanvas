@@ -8,12 +8,14 @@ import { BaseEdge, NodeToolbar, Position, useReactFlow, useStore, getBezierPath 
 const LITE_NODE_WIDTH = 224;
 const LITE_NODE_HEIGHT = 132;
 const sameAnchorState = (left: any, right: any) =>
-  left.mode === right.mode && left.x === right.x && left.y === right.y;
+  left.selected === right.selected && left.mode === right.mode && left.loading === right.loading && left.x === right.x && left.y === right.y;
 
 const useLiteNodeAnchor = (nodeId: string) => useStore((state: any) => {
   const node = state.nodeLookup.get(nodeId);
   const data = node?.data || node?.internals?.userNode?.data || {};
   return {
+    selected: Boolean(node?.selected),
+    loading: Boolean(data.loading),
     mode: data.wanjuanRenderMode === `lite` && !node?.selected && !data.loading ? `lite` : `full`,
     x: Number(node?.internals?.positionAbsolute?.x || 0),
     y: Number(node?.internals?.positionAbsolute?.y || 0),
@@ -33,7 +35,7 @@ export function WanJuanFlowEdge({
   style: style = {},
   markerEnd: markerEnd,
   selected: selected,
-  animated: animated,
+  animated: previewAnimation,
 }) {
   let {
     setEdges: setEdges
@@ -41,6 +43,9 @@ export function WanJuanFlowEdge({
     zoom = useStore((state: any) => state.transform[2]),
     sourceAnchor = useLiteNodeAnchor(source),
     targetAnchor = useLiteNodeAnchor(target),
+    related = sourceAnchor.selected || targetAnchor.selected,
+    // The saved edge flag may lag a stop or reload. Only the drop preview has no real target.
+    animated = target === `ghost-target` ? previewAnimation : targetAnchor.loading,
     resolvedSourceX = sourceAnchor.mode === `lite` ? sourceAnchor.x + LITE_NODE_WIDTH : sourceX,
     resolvedSourceY = sourceAnchor.mode === `lite` ? sourceAnchor.y + LITE_NODE_HEIGHT / 2 : sourceY,
     resolvedTargetX = targetAnchor.mode === `lite` ? targetAnchor.x : targetX,
@@ -63,7 +68,7 @@ export function WanJuanFlowEdge({
       className: `wanjuan-flow-edge-lite`,
       style: {
         ...style,
-        stroke: `var(--wj-edge-main, #64748b)`,
+        stroke: related ? `var(--wj-edge-selected)` : `var(--wj-edge-main, #64748b)`,
         strokeWidth: zoom < 0.2 ? 0.8 : 1.15,
         opacity: zoom < 0.14 ? 0.38 : 0.62,
       },
@@ -86,15 +91,11 @@ export function WanJuanFlowEdge({
               d: edgePath,
               className: `wanjuan-flow-edge-energy-flow`,
             }),
-            jsx(`path`, {
-              d: edgePath,
-              className: `wanjuan-flow-edge-energy-spark`,
-            }),
           ],
         }) :
         jsx(`path`, {
           d: edgePath,
-          className: `wanjuan-flow-edge-main ${selected ? `wanjuan-flow-edge-selected` : ``}`,
+          className: `wanjuan-flow-edge-main ${selected ? `wanjuan-flow-edge-selected` : related ? `wj-edge-related` : ``}`,
         }),
       jsx(BaseEdge, {
         path: edgePath,

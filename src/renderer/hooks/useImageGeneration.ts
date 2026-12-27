@@ -8,6 +8,7 @@ import { buildProjectMediaFileUrl, wanjuanResourceKind, wanjuanResourceMediaUrl 
 import { mediaUrlToDataUrl, wanjuanCollectNodeReferenceMedia, wanjuanNodeTextValue, wanjuanNormalizeReferenceMediaUrl } from "../lib/reference-media";
 import { buildMediaApiUrl, parseSeedanceList } from "../lib/model-binding";
 import { wanjuanBoundConnectionKey } from "../lib/managed-relay";
+import { checkQueuedImageOptions, pollQueuedImage } from "../lib/queued-image";
 import { resolveMediaModelContract } from "../lib/media-model-contract";
 import { safeStringifyRequestForLog, serializeErrorPreview, WanJuanIsTransientNetworkError } from "../lib/log-utils";
 import { WanJuanGetPreferredModel } from "../lib/model-favorites";
@@ -434,7 +435,8 @@ ${combinedPrompt}`,
 	              let mapOpenAiImageSize = (aspectRatio2, imageSize2, modelName2) => {
 	                  let ratio = String(aspectRatio2 || ``).trim(),
 	                    normalizedSize = String(imageSize2 || ``).trim(),
-	                    isProModel = /^gpt-image-2-pro$/i.test(String(modelName2 || ``)),
+	                    useQualityDimensions = /^gpt-image-2-pro$/i.test(String(modelName2 || ``)) ||
+	                      (imageApiHost === "jixing.guancn.uk" && /^(?:zyg-)?gpt-image-2(?:[.-]|$)/i.test(modelName2)),
 	                    validSizes = [
 	                      `1024x1024`,
 	                      `1024x1280`,
@@ -481,6 +483,8 @@ ${combinedPrompt}`,
 		                  if (validSizes.includes(normalizedSize)) return normalizedSize;
 	                  let ratioKey = ratio && ratio !== `Auto` ? ratio : `1:1`,
 	                    sizeMap1K = {
+	                      "4:5": `1024x1280`,
+	                      "5:4": `1280x1024`,
 	                      "1:1": `1024x1024`,
 	                      "16:9": `1280x720`,
 	                      "9:16": `720x1280`,
@@ -491,6 +495,8 @@ ${combinedPrompt}`,
 	                      "21:9": `1680x720`,
 	                    },
 	                    sizeMap2K = {
+	                      "4:5": `1536x1920`,
+	                      "5:4": `1920x1536`,
 	                      "1:1": `2048x2048`,
 	                      "16:9": `2048x1152`,
 	                      "9:16": `1152x2048`,
@@ -501,6 +507,8 @@ ${combinedPrompt}`,
 	                      "21:9": `2352x1008`,
 	                    },
 	                    sizeMap4K = {
+	                      "4:5": `2304x2880`,
+	                      "5:4": `2880x2304`,
 	                      "1:1": `2880x2880`,
 	                      "16:9": `3840x2160`,
 	                      "9:16": `2160x3840`,
@@ -510,9 +518,9 @@ ${combinedPrompt}`,
 	                      "2:3": `1920x2880`,
 	                      "21:9": `3808x1632`,
 	                    };
-	                  return isProModel && /4K/i.test(normalizedSize) ?
+	                  return useQualityDimensions && /4K/i.test(normalizedSize) ?
 	                    sizeMap4K[ratioKey] || sizeMap4K["1:1"] :
-	                    isProModel && /2K/i.test(normalizedSize) ?
+	                    useQualityDimensions && /2K/i.test(normalizedSize) ?
 	                    sizeMap2K[ratioKey] || sizeMap2K["1:1"] :
 	                    sizeMap1K[ratioKey] || sizeMap1K["1:1"];
 	                },
@@ -726,6 +734,8 @@ ${combinedPrompt}`,
                   }
                   return dataUrl;
                 };
+              const queued = imageProtocolProfile.queuedImage === true;
+              if (queued) checkQueuedImageOptions(imageModelName, imageSize, isImageResolutionMode, imageUrls.length + videoUrls.length);
               for (let imageReference of imageUrls.slice(0, 14))
                 try {
                   let normalizedReference = await normalizeImageReferenceForProvider(imageReference);
@@ -948,29 +958,40 @@ ${combinedPrompt}`,
                 };
                 seedreamEndpoint = `${seedreamBaseUrl}/v1/images/generations`;
               }
-              let seedreamResponse = await submit(() => fetch(
-                seedreamEndpoint,
-                seedreamRequestInit,
-              ));
-              if ((abortControllersRef.current.delete(nodeId), !seedreamResponse.ok)) {
-                let errorMessage = `API 请求失败: ${seedreamResponse.status} ${seedreamResponse.statusText}`;
-                try {
-                  let errorData = await seedreamResponse.json();
-                  errorMessage =
-                    errorData.error && errorData.error.message ?
-                    `API 请求失败: ${seedreamResponse.status} - ${errorData.error.message}` :
-                    errorData.message ?
-                    `API 请求失败: ${seedreamResponse.status} - ${errorData.message}` :
-                    `API 请求失败: ${seedreamResponse.status} - ${serializeErrorPreview(errorData)}`;
-                } catch {
+              let seedreamResult;
+              try {
+                const seedreamResponse = await submit(() => fetch(
+                  seedreamEndpoint,
+                  seedreamRequestInit,
+                ));
+                if (!seedreamResponse.ok) {
+                  let errorMessage = `API 请求失败: ${seedreamResponse.status} ${seedreamResponse.statusText}`;
                   try {
-                    let errorText = await seedreamResponse.text();
-                    errorMessage = `API 请求失败: ${seedreamResponse.status} - ${errorText}`;
-                  } catch {}
+                    let errorData = await seedreamResponse.json();
+                    errorMessage =
+                      errorData.error && errorData.error.message ?
+                      `API 请求失败: ${seedreamResponse.status} - ${errorData.error.message}` :
+                      errorData.message ?
+                      `API 请求失败: ${seedreamResponse.status} - ${errorData.message}` :
+                      `API 请求失败: ${seedreamResponse.status} - ${serializeErrorPreview(errorData)}`;
+                  } catch {
+                    try {
+                      let errorText = await seedreamResponse.text();
+                      errorMessage = `API 请求失败: ${seedreamResponse.status} - ${errorText}`;
+                    } catch {}
+                  }
+                  throw Error(errorMessage);
                 }
-                throw Error(errorMessage);
+                const receipt = await seedreamResponse.json();
+                seedreamResult = queued ? await pollQueuedImage({
+                  base: seedreamBaseUrl, id: receipt?.id || receipt?.task_id || receipt?.data?.id || "",
+                  seconds: Number(timeoutSeconds), signal: seedreamController.signal,
+                  read: (url, signal) => fetch(url, { method: "GET", signal, headers: { Authorization: "Bearer " + imageApiKey } }),
+                }) : receipt;
+              } finally {
+                if (!seedreamController.signal.aborted && abortControllersRef.current.get(nodeId) === seedreamController)
+                  abortControllersRef.current.delete(nodeId);
               }
-		              let seedreamResult = await seedreamResponse.json();
 		              (localStorage.setItem(apiBindingId, (audioApiKey + 1).toString()), setDailyGenerationCount(audioApiKey + 1));
 		              let readImageProtocolResponsePath = (source, path) => {
 		                  let trimmedPath = String(path || ``).trim();

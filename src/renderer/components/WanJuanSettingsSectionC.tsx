@@ -16,6 +16,7 @@ export function WanJuanSettingsSectionC(props: any) {
     currentPage,
     filteredTransitResources,
     handleCleanInvalidResources,
+    onReturnToCanvas,
     handleClearUnfavorited,
     handleRemoveTransitResource,
     isPluginEnv,
@@ -48,6 +49,7 @@ export function WanJuanSettingsSectionC(props: any) {
                       className: `flex bg-[#121212] rounded-lg p-1 border border-[#333] wanjuan-resource-filter-group`,
                       children: [
                         jsx(`button`, {
+                          "aria-pressed": resourceTypeFilter === `all`,
                           className: `px-4 py-1 text-xs rounded-md transition-colors wanjuan-resource-filter-button ${resourceTypeFilter === `all` ? `bg-[#e5e5e5] text-black font-bold wanjuan-resource-filter-button-active` : `text-gray-400 hover:text-gray-200`}`,
                           onClick: () => {
                             (setResourceTypeFilter(`all`), setCurrentPage(1));
@@ -55,6 +57,7 @@ export function WanJuanSettingsSectionC(props: any) {
                           children: wanjuanT(`全部`),
                         }),
                         jsx(`button`, {
+                          "aria-pressed": resourceTypeFilter === `image`,
                           className: `px-4 py-1 text-xs rounded-md transition-colors wanjuan-resource-filter-button ${resourceTypeFilter === `image` ? `bg-[#e5e5e5] text-black font-bold wanjuan-resource-filter-button-active` : `text-gray-400 hover:text-gray-200`}`,
                           onClick: () => {
                             (setResourceTypeFilter(`image`), setCurrentPage(1));
@@ -62,6 +65,7 @@ export function WanJuanSettingsSectionC(props: any) {
                           children: wanjuanT(`图片`),
                         }),
                         jsx(`button`, {
+                          "aria-pressed": resourceTypeFilter === `video`,
                           className: `px-4 py-1 text-xs rounded-md transition-colors wanjuan-resource-filter-button ${resourceTypeFilter === `video` ? `bg-[#e5e5e5] text-black font-bold wanjuan-resource-filter-button-active` : `text-gray-400 hover:text-gray-200`}`,
                           onClick: () => {
                             (setResourceTypeFilter(`video`), setCurrentPage(1));
@@ -69,6 +73,7 @@ export function WanJuanSettingsSectionC(props: any) {
                           children: wanjuanT(`视频`),
                         }),
                         jsx(`button`, {
+                          "aria-pressed": resourceTypeFilter === `audio`,
                           className: `px-4 py-1 text-xs rounded-md transition-colors wanjuan-resource-filter-button ${resourceTypeFilter === `audio` ? `bg-[#e5e5e5] text-black font-bold wanjuan-resource-filter-button-active` : `text-gray-400 hover:text-gray-200`}`,
                           onClick: () => {
                             (setResourceTypeFilter(`audio`), setCurrentPage(1));
@@ -76,6 +81,7 @@ export function WanJuanSettingsSectionC(props: any) {
                           children: wanjuanT(`音频`),
                         }),
                         jsx(`button`, {
+                          "aria-pressed": resourceTypeFilter === `text`,
                           className: `px-4 py-1 text-xs rounded-md transition-colors wanjuan-resource-filter-button ${resourceTypeFilter === `text` ? `bg-[#e5e5e5] text-black font-bold wanjuan-resource-filter-button-active` : `text-gray-400 hover:text-gray-200`}`,
                           onClick: () => {
                             (setResourceTypeFilter(`text`), setCurrentPage(1));
@@ -91,6 +97,7 @@ export function WanJuanSettingsSectionC(props: any) {
 	                          className: `flex bg-[#121212] rounded-lg p-1 border border-[#333] flex-1 wanjuan-resource-filter-group`,
 	                          children: [
 	                            jsx(`button`, {
+	                              "aria-pressed": resourceSourceFilter === `all`,
 	                              className: `flex-1 px-3 py-1 text-xs rounded-md transition-colors wanjuan-resource-filter-button ${resourceSourceFilter === `all` ? `bg-[#e5e5e5] text-black font-bold wanjuan-resource-filter-button-active` : `text-gray-400 hover:text-gray-200`}`,
 	                              onClick: () => {
 	                                (setResourceSourceFilter(`all`), setCurrentPage(1));
@@ -98,6 +105,7 @@ export function WanJuanSettingsSectionC(props: any) {
 	                              children: wanjuanT(`全部来源`),
 	                            }),
 	                            jsx(`button`, {
+	                              "aria-pressed": resourceSourceFilter === `generated`,
 	                              className: `flex-1 px-3 py-1 text-xs rounded-md transition-colors wanjuan-resource-filter-button ${resourceSourceFilter === `generated` ? `bg-[#e5e5e5] text-black font-bold wanjuan-resource-filter-button-active` : `text-gray-400 hover:text-gray-200`}`,
 	                              onClick: () => {
 	                                (setResourceSourceFilter(`generated`), setCurrentPage(1));
@@ -105,6 +113,7 @@ export function WanJuanSettingsSectionC(props: any) {
 	                              children: wanjuanT(`AI生成`),
 	                            }),
 	                            jsx(`button`, {
+	                              "aria-pressed": resourceSourceFilter === `external`,
 	                              className: `flex-1 px-3 py-1 text-xs rounded-md transition-colors wanjuan-resource-filter-button ${resourceSourceFilter === `external` ? `bg-[#e5e5e5] text-black font-bold wanjuan-resource-filter-button-active` : `text-gray-400 hover:text-gray-200`}`,
 	                              onClick: () => {
 	                                (setResourceSourceFilter(`external`), setCurrentPage(1));
@@ -191,13 +200,15 @@ export function WanJuanSettingsSectionC(props: any) {
                         jsx(`p`, {
                           children: wanjuanT(`暂无资源`)
                         }),
-                        jsxs(`p`, {
+                        jsx(`p`, {
                           className: `text-xs mt-2 text-gray-600`,
-                          children: [
-                            `在网页图片/视频上点击右键`,
-                            jsx(`br`, {}),
-                            `选择"发送到资源"`,
-                          ],
+                          children: wanjuanT(`画布生成的内容会显示在这里。`),
+                        }),
+                        jsx(`button`, {
+                          type: `button`,
+                          className: `wanjuan-resource-next`,
+                          onClick: onReturnToCanvas,
+                          children: wanjuanT(`返回画布`),
                         }),
                       ],
                     }),
@@ -217,7 +228,18 @@ export function WanJuanSettingsSectionC(props: any) {
                         }),
                         jsx(`p`, {
                           className: `text-xs mt-2 text-gray-600`,
-                          children: `可以切换类型、来源或取消收藏筛选`,
+                          children: wanjuanT(`可以切换类型、来源或取消收藏筛选`),
+                        }),
+                        jsx(`button`, {
+                          type: `button`,
+                          className: `wanjuan-resource-next`,
+                          onClick: () => {
+                            setResourceTypeFilter(`all`);
+                            setResourceSourceFilter(`all`);
+                            setResourceFavoriteOnly(false);
+                            setCurrentPage(1);
+                          },
+                          children: wanjuanT(`清除筛选`),
                         }),
                       ],
                     }),
@@ -433,7 +455,7 @@ export function WanJuanSettingsSectionC(props: any) {
                           children: [
                             jsxs(`button`, {
                               onClick: handleCleanInvalidResources,
-                              disabled: resourceCleanupBusy,
+                              disabled: resourceCleanupBusy || transitResources.length === 0,
                               className: `wanjuan-danger-text-action text-xs text-red-400 hover:text-red-300 px-3 py-1.5 rounded hover:bg-red-500/10 transition-colors border border-transparent hover:border-red-500/40 whitespace-nowrap flex items-center gap-1 disabled:opacity-50 disabled:cursor-wait`,
                               children: [
                                 jsx(Trash, {
@@ -444,12 +466,13 @@ export function WanJuanSettingsSectionC(props: any) {
                             }),
                             jsxs(`button`, {
                               onClick: handleClearUnfavorited,
+                              disabled: resourceCleanupBusy || transitResources.length === 0,
                               className: `wanjuan-danger-text-action text-xs text-red-400 hover:text-red-300 px-3 py-1.5 rounded hover:bg-[#333] transition-colors border border-transparent hover:border-red-900/50 whitespace-nowrap flex items-center gap-1`,
                               children: [
                                 jsx(Trash, {
                                   size: 12
                                 }),
-                                wanjuanT(`清空全部`),
+                                wanjuanT(`清空未收藏资源`),
                               ],
                             }),
                           ],

@@ -16,3 +16,8 @@ before normal upload/submit and compares the config actually captured by the
 sender. The root holds the same operation environment ticket through preparation,
 claims a single submit, then releases it; normal polling is independent. This
 does not revoke an upload already started or promise remote cancellation/refund.
+
+The interactive Jimeng node no longer offers Tianji mode. Loaded projects and
+new nodes from legacy templates use the regular Seedance model list for future
+runs. Preserve output, task IDs and the independent account / approved automation
+integration. Block legacy portrait inputs before sending a regular request.

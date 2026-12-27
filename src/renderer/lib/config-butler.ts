@@ -1827,7 +1827,8 @@ export const wanjuanButlerBuildProviderProtocol = (provider, options: any = {}) 
 		              clonePreset(`audio-speech`) :
 		              clonePreset(`openai-chat`);
 		          if (provider === `suno`) return clonePreset(`suno`);
-	          if (provider === `audio`) return category === `music` ? clonePreset(`suno`) : category === `audio` ? clonePreset(`audio-transcription`) : clonePreset(`audio-speech`);
+	          if (provider === `audio` && options.task === `speech`) return clonePreset(`audio-speech`);
+                  if (provider === `audio`) return category === `music` ? clonePreset(`suno`) : category === `audio` ? clonePreset(`audio-transcription`) : clonePreset(`audio-speech`);
 		          if (provider === `image`) return clonePreset(`openai-images`);
 		          if (provider === `video`) return clonePreset(`openai-video`);
 		          return clonePreset(`openai-chat`);

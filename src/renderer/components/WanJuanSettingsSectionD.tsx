@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** WanJuanSettingsSectionD：自 WanJuanAppRoot render 抽出的 JSX 段，props 传入，行为不变。 */
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
+import { splitVideoModels } from "../lib/video-model-routing";
 import { requestAssistantNodeFailure } from "../lib/assistant-task-inspection";
 import { WanJuanGlobalTasksPanel } from "../components/global-tasks-panel";
 import { WanJuanProjectGroupPanel } from "../components/project-group-panel";
@@ -143,7 +144,7 @@ export function WanJuanSettingsSectionD(props: any) {
                   className: `wanjuan-canvas-project-toolbar bg-[#1c1c1c] border-b border-[#333] px-4 py-2 flex items-center justify-between z-20 relative`,
                   children: [
                     jsxs(`div`, {
-                      className: `flex items-center gap-2`,
+                      className: `wanjuan-project-actions flex items-center gap-2`,
                       children: [
                         jsx(`button`, {
                           type: `button`,
@@ -272,7 +273,8 @@ export function WanJuanSettingsSectionD(props: any) {
 	                        }),
                         jsxs(`button`, {
                           onClick: () => setIsOpen(!isOpen),
-                          className: `bg-transparent text-white border border-white pl-3 pr-8 py-1 rounded text-xs hover:bg-white/10 transition-colors flex items-center gap-1 relative`,
+                          "aria-expanded": isOpen,
+                          className: `wanjuan-task-toggle bg-transparent text-white border border-white pl-3 pr-8 py-1 rounded text-xs hover:bg-white/10 transition-colors flex items-center gap-1 relative`,
                           style: {
                             height: `30px`,
                             minWidth: `92px`,
@@ -338,12 +340,11 @@ export function WanJuanSettingsSectionD(props: any) {
 	                      textModel: textModels,
 	                      drawingModel: imageModels,
 	                      imageCompatResolutions: imageCompatResolutions,
-	                      videoModel: videoModels,
+	                      ...splitVideoModels(videoModels, seedanceModel),
                       videoDurations: videoDurations,
                       videoResolutions: videoResolutions,
                       videoAspectRatios: videoAspectRatios,
                       videoModelRequestProfiles: videoModelRequestProfilesText,
-                      seedanceModel: seedanceModel,
                       tianjiSeedanceModel: tianjiSeedanceModel,
                       seedanceDurations: seedanceDurations,
                       seedanceResolutions: seedanceResolutions,

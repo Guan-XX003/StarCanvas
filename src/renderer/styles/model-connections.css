@@ -39,3 +39,79 @@
   .wj-model-connections-editor .wj-assistant-api-settings-row { flex-wrap: wrap; }
   .wj-model-connections-editor .wj-assistant-api-settings-row > * { flex: 1 1 120px; }
 }
+
+.wj-quick-connect { min-width: 0; border: 1px solid var(--wj-control-border); border-radius: 14px; background: var(--wj-surface); }
+.wj-quick-connect[data-open=true] { border-color: color-mix(in srgb, var(--wj-accent) 42%, var(--wj-control-border)); }
+.wj-quick-title { display: flex; align-items: center; gap: 9px; width: 100%; padding: 13px 16px; font-size: 14px; color: inherit; }
+.wj-quick-title > svg:first-child { color: var(--wj-accent); }
+.wj-quick-title > svg:last-child { margin-left: auto; }
+.wj-quick-title[aria-expanded=true] > svg:last-child { transform: rotate(180deg); }
+.wj-quick-connect form, .wj-quick-result { display: grid; min-width: 0; gap: 12px; padding: 0 16px 16px; font-size: 13px; }
+.wj-quick-connect p { margin: 0; overflow-wrap: anywhere; }
+.wj-quick-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.wj-quick-fields label { display: grid; gap: 6px; min-width: 0; }
+.wj-quick-fields span { display: flex; position: relative; min-width: 0; }
+.wj-quick-fields span button { position: absolute; inset: 0 0 0 auto; padding: 0 12px; color: inherit; }
+.wj-quick-fields input, .wj-quick-search input { width: 100%; min-width: 0; padding: 10px 12px; border-radius: 9px; color: inherit; background: var(--wj-control-bg, transparent); border: 1px solid var(--wj-control-border); font-size: 13px; }
+.wj-quick-fields span input { padding-right: 40px; }
+.wj-quick-fields input:focus, .wj-quick-search input:focus { outline: 2px solid var(--wj-accent); outline-offset: 1px; }
+.wj-quick-connect [role=alert] { color: var(--wj-text); border-left: 3px solid var(--wj-danger-border); padding-left: 9px; }
+.wj-quick-result strong, .wj-quick-groups, .wj-quick-search { display: flex; align-items: center; gap: 8px; }
+.wj-quick-result strong svg { color: var(--wj-accent); }
+.wj-quick-groups { flex-wrap: wrap; }
+.wj-quick-groups:empty { display: none; }
+.wj-quick-groups button { color: inherit; border: 1px solid transparent; cursor: pointer; padding: 5px 10px; border-radius: 9px; background: color-mix(in srgb, var(--wj-accent) 12%, transparent); }
+.wj-quick-connect summary { cursor: pointer; font-size: 12px; }
+.wj-quick-connect details p { max-height: 110px; overflow: auto; padding-top: 6px; }
+.wj-quick-search { padding: 10px 14px; border-bottom: 1px solid var(--wj-control-border); }
+.wj-quick-search small { white-space: nowrap; }
+.wj-quick-groups button:hover { border-color: var(--wj-control-border); background: var(--wj-control-hover-bg); }
+.wj-quick-fields input::placeholder { color: var(--wj-muted); opacity: .85; }
+
+/* Keep focus on the connection, not the number of controls around it. */
+.wj-model-connections { width: min(100%, 940px); margin-inline: auto; grid-template-columns: minmax(0, 1fr); }
+.wj-quick-connect .wj-quick-title { padding: 16px 20px; cursor: pointer; }
+.wj-quick-connect form, .wj-quick-result { padding: 0 20px 20px; gap: 16px; }
+.wj-quick-fields { gap: 16px; }
+.wj-quick-fields label { gap: 8px; }
+.wj-quick-connect .wj-model-connections-actions { align-items: center; }
+.wj-other-methods { margin-top: -10px; }
+.wj-other-methods summary { display: flex; align-items:center; gap: 5px; width: fit-content; min-height: 32px; font-size: 12px; cursor: pointer; color: var(--wj-muted); }
+.wj-other-methods summary::-webkit-details-marker { display:none; }
+.wj-other-methods summary:hover { color: var(--wj-text); }
+.wj-other-methods[open] summary svg { transform: rotate(180deg); }
+.wj-other-methods .wj-model-connections-actions { padding-top: 6px; }
+.wj-model-connections .wj-model-connections-tabs {
+  position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
+  width: min(100%, 322px); padding: 4px; gap: 0; border: none; border-radius: 12px; background: color-mix(in srgb, var(--wj-text) 6%, transparent);
+}
+.wj-model-connections-tabs::before { content:""; position:absolute; inset:4px auto 4px 4px; width:calc(50% - 4px); background:var(--wj-surface); border-radius:9px; box-shadow:0 1px 4px #0002,inset 0 0 0 1px color-mix(in srgb,var(--wj-text) 7%,transparent); z-index:-1; }
+.wj-model-connections-tabs[data-section=api]::before { transform:translateX(100%); }
+html .wanjuan-settings-page .wj-model-connections .wj-model-connections-tabs button.wj-model-connection-tab[aria-pressed] {
+  color:var(--wj-muted) !important; background:transparent !important; border:none !important; box-shadow:none !important;
+  -webkit-text-fill-color:currentColor !important; padding-inline:6px; cursor:pointer;
+}
+html .wanjuan-settings-page .wj-model-connections .wj-model-connections-tabs button.wj-model-connection-tab:is([aria-pressed=true],:hover) { color:var(--wj-text) !important; }
+.wj-model-connections-tabs .wj-model-connection-tab svg {color:currentColor !important}
+.wj-model-name { display:flex;align-items:center;gap:12px;min-width:0; }
+.wj-kind-icon { flex:none;display:inline-grid;place-items:center;width:32px;height:32px;background:color-mix(in srgb,var(--wj-text) 6%,transparent);border-radius:10px;color:var(--wj-text); }
+.wj-quick-search > svg {flex:none;color:var(--wj-muted)}
+.wj-quick-search input {flex:1;}
+.wj-quick-search .wj-kind-clear { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; padding:6px 8px; border-radius:8px; cursor:pointer;}
+.wj-quick-groups button[aria-pressed=true], .wj-quick-search .wj-kind-clear {background:var(--wj-control-selected-bg);color:var(--wj-control-selected-text)}
+.wj-model-connections-list li:hover {background:color-mix(in srgb,var(--wj-text) 3%,transparent)}
+.wj-model-connections :is(summary,button):focus-visible {outline:2px solid var(--wj-accent); outline-offset:2px;}
+@media (prefers-reduced-motion:no-preference) {
+  .wj-model-connections-tabs::before {transition:transform 180ms cubic-bezier(.2,.8,.2,1);}
+  .wj-model-connections :is(.wj-quick-title,.wj-other-methods summary) svg:last-child { transition: transform 150ms ease-out; }
+  .wj-quick-connect form, .wj-quick-result, .wj-other-methods[open] .wj-model-connections-actions, .wj-model-connections-list > ul { animation:wj-model-enter 180ms ease-out; }
+  .wj-model-connections .wj-quick-result > strong svg {animation:wj-model-check 200ms ease-out;}
+  .wj-model-connections button:not(:disabled) {transition:scale 110ms ease-out,background-color 140ms ease-out,color 140ms ease-out;}
+  .wj-model-connections button:active:not(:disabled) {scale:.98;}
+  .wj-model-connections-list li {transition:background-color 120ms ease-out;}
+  @keyframes wj-model-enter { from { opacity:0; transform:translateY(4px) } }
+  @keyframes wj-model-check { from {opacity:0;transform:scale(.76)} }
+}
+@media (prefers-reduced-motion:reduce) {
+  .wj-model-connections *, .wj-model-connections *::before {transition:none !important;animation:none !important;}
+}

@@ -73,13 +73,14 @@ async function uploadToCustomPublicHost(payload) {
     try {
       const data = JSON.parse(text);
       const value = getByPath(data, resultPath);
-      url = typeof value === "string" ? value : extractPublicUrlFromText(JSON.stringify(value || data));
+      url = typeof value === "string" ? value.trim() : resultPath ? "" : extractPublicUrlFromText(JSON.stringify(data));
     } catch {
-      url = extractPublicUrlFromText(text);
+      if (!resultPath) url = extractPublicUrlFromText(text);
     }
   } else {
     url = extractPublicUrlFromText(text);
   }
+  if (resultPath && !url) throw new Error("上传响应中未找到指定的直链字段，请检查结果路径。");
   if (!/^https?:\/\//i.test(url)) throw new Error("Upload did not return a public URL");
   await validatePublicMediaUrl(url, payload?.kind || "custom-upload");
   return { ok: true, url };

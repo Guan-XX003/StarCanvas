@@ -1,9 +1,17 @@
 /** Only fixed, coarse error descriptions may enter a saved custom task or
  * canvas node. Provider messages can contain credentials, URLs and prompts. */
 const SAFE_LOCAL_GENERATION_ERRORS = new Set([
+  "这条异步图片线路暂只支持文生图，请移除参考素材或切换模型",
+  "这条异步图片线路请使用画幅比例模式",
+  "清晰度与所选图片型号不符，请选择对应档位",
+  "图片任务缺少有效编号，请先核对服务商记录",
+  "图片任务已完成，但未返回可用图片",
+  "图片任务失败或状态未知，请先核对服务商记录",
   "任务已完成，但未返回视频地址",
   "通义万相任务已完成，但未返回视频地址",
   "Seedance 任务已完成，但未返回视频地址",
+  "该模型不支持这组参考素材，请减少素材数量或切换模型",
+  "当前渠道未配置视频或音频参考，请移除对应素材或切换渠道",
   "H3 时长必须是 4–15 秒的整数",
   "H3 当前固定为 720p 分辨率",
   "H3 画幅比例无效，请在节点中重新选择支持的比例",

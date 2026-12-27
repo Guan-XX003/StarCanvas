@@ -171,7 +171,7 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
               {
                 id: textTaskId,
                 type: `text`,
-                projectId: projectIdRef.current,
+                projectId: projectAtRun,
                 nodeId: nodeId,
                 ...recordedFailureRoute(textRoute),
                 modelName: textModelName,
@@ -188,6 +188,10 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
                 animated: true
               } : edge)),
             ));
+          const abortController = new AbortController();
+          abortControllersRef.current.set(nodeId, abortController);
+          const ownsNode = () => projectIdRef.current === projectAtRun &&
+            abortControllersRef.current.get(nodeId) === abortController && !abortController.signal.aborted;
           try {
             let edges2 = getEdges(),
               nodes2 = getNodes(),
@@ -349,7 +353,6 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
                       ``);
                 },
 	                requestUrl = null,
-	                abortController = new AbortController(),
 	                textProtocolProfile =
 	                textProtocolDefinition && typeof textProtocolDefinition == `object` ?
 	                textProtocolDefinition :
@@ -410,7 +413,6 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
 	                      acc?.[segment];
 	                  }, obj);
 	                };
-            abortControllersRef.current.set(nodeId, abortController);
             console.log(
               `Text node routing:`,
               JSON.stringify({
@@ -699,7 +701,7 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
                 body: JSON.stringify(requestPayload),
                 signal: abortController.signal,
               });
-              if ((abortControllersRef.current.delete(parts), !response.ok)) {
+              if (!response.ok) {
                 let errorMessage = `API Error: ${response.status} ${response.statusText}`;
                 try {
                   let errorData = await response.json();
@@ -831,7 +833,7 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
                 }),
                 signal: abortController.signal,
               });
-              if ((abortControllersRef.current.delete(nodeId), !response.ok)) {
+              if (!response.ok) {
                 let errorMessage = `API Error: ${response.status} ${response.statusText}`;
                 try {
                   let errorData = await response.json();
@@ -851,6 +853,7 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
               }
               generatedText = (await response.json()).choices?.[0]?.message?.content || ``;
             }
+            if (abortController.signal.aborted) return;
             (updateGlobalTaskList &&
               updateGlobalTaskList((taskList) =>
                 taskList.map((task) =>
@@ -866,6 +869,9 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
               ),
               localStorage.setItem(dailyLimitKey, (dailyUsageCount + 1).toString()),
               setDailyGenerationCount(dailyUsageCount + 1));
+            // Preserve the original task result but never write it into a
+            // replacement run or split the newly opened project's canvas.
+            if (!ownsNode()) return;
             if (isRegenerate)
               try {
                 let jsonText = generatedText.replace(/```json/g, ``)
@@ -1053,12 +1059,12 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
                 ),
               );
           } catch (error) {
-            if (error.name === `AbortError`) {
+            if (abortController.signal.aborted || error?.name === `AbortError`) {
               console.log(`Fetch aborted`);
               return;
             }
             let safeError = safeGenerationError(error, "media");
-            ownRetry(textTaskId);
+            if (ownsNode()) ownRetry(textTaskId);
             (updateGlobalTaskList &&
               updateGlobalTaskList((taskList) =>
                 taskList.map((task) =>
@@ -1072,8 +1078,8 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
                 ),
               ),
               console.error(`Text generation failed`),
-              showToast(safeError),
-              setNodes((nodes2) =>
+              ownsNode() && showToast(safeError),
+              ownsNode() && setNodes((nodes2) =>
                 nodes2.map((node) =>
                   node.id === nodeId && node.data?.taskId === textTaskId ?
                   {
@@ -1089,7 +1095,11 @@ export function useTextGeneration(deps: UseTextGenerationDeps) {
                 ),
               ));
           } finally {
-            (setNodes((nodes2) =>
+            const finalize = ownsNode();
+            if (abortControllersRef.current.get(nodeId) === abortController) {
+              abortControllersRef.current.delete(nodeId);
+            }
+            if (finalize) (setNodes((nodes2) =>
                 nodes2.map((node) =>
                   node.id === nodeId && node.data?.taskId===textTaskId ? {
                     ...node,

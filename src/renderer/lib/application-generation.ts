@@ -1,6 +1,7 @@
 import {resolveMediaModelContract} from './media-model-contract';
 import {canvasNodePlanCapability,initializeCanvasPlanNode} from './canvas-plan-capabilities';
 import {parseSeedanceList} from './model-binding';
+import { isSeedanceVideo } from './video-model-routing';
 import {normalizeVideoAspectRatioValue} from './video-aspect-ratio';
 import {resolveVideoRequestProfile} from './video-request-profile';
 import {normalizeVideoRequestProfile,createVideoParameterContext} from './video-request-parameters';
@@ -36,6 +37,7 @@ export function describeApplicationGeneration(kind:string,args:any,configuration
  if(typeof url!=='string'||!/^https?:\/\//i.test(url)||typeof key!=='string'||!key.trim())fail('OPERATION_CONFIGURATION_REQUIRED');
  let genericVideoProfile:any=null,genericVideoType='';
  if(kind==='video'){
+  if(isSeedanceVideo(model))fail('OPERATION_MODEL_UNAVAILABLE');
   const profile=normalizeVideoRequestProfile(resolveVideoRequestProfile({modelName:model,baseUrl:url,protocol:contract.protocol,profiles:configuration.probe?.data?.videoModelRequestProfiles}),{modelName:model,apiUrl:url,category:'video'});
   let directArk=false;try{directArk=new URL(url).hostname.toLowerCase()==='ark.cn-beijing.volces.com';}catch{}
   const specialized=/^(?:doubao-)?seedance(?:-2(?:\.|-)?0|-2-0)/i.test(model)||/^doubao-seedance-2-5(?:-|$)/i.test(model)&&directArk&&!contract.protocol;

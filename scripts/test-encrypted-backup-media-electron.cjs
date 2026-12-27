@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('nod
 const {app,ipcMain,dialog}=require('electron');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'starcanvas-encrypted-media-'));
 fs.mkdirSync(path.join(root,'user-data'));app.setPath('userData',path.join(root,'user-data'));
+const downloads=path.join(root,'downloads');fs.mkdirSync(downloads);app.setPath('downloads',downloads);
 app.whenReady().then(async()=>{
  const handlers=new Map(),originalHandle=ipcMain.handle.bind(ipcMain);
  ipcMain.handle=(name,handler)=>handlers.set(name,handler);
@@ -19,6 +20,14 @@ app.whenReady().then(async()=>{
   const ciphertext=Buffer.concat([cipher.update(JSON.stringify(body),'utf8'),cipher.final(),cipher.getAuthTag()]);
   const text=JSON.stringify({format:'starcanvas-encrypted-backup',version:1,kdf:'PBKDF2-SHA256',iterations:600000,cipher:'AES-256-GCM',salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')});
   const event={senderFrame:{url:'http://127.0.0.1:42111/index.html'}},save=handlers.get('wanjuan:save-download'),open=handlers.get('wanjuan:choose-backup-file');assert.ok(save&&open);
+  const defaultDir=await handlers.get('wanjuan:get-default-download-directory')(event);
+  assert.equal(defaultDir.path,path.join(downloads,'万卷灵境'));
+  for(const [directory,expected] of [[undefined,'sample.png'],[undefined,'sample-1.png'],[root,'sample.png']]){
+    const file=await save(event,{directory,filename:'sample.png',bytes:png,mime:'image/png'});
+    assert.equal(file.path,path.join(directory||defaultDir.path,expected));
+    assert.deepEqual(fs.readFileSync(file.path),png);
+  }
+  console.log('PASS_DOWNLOAD_DEFAULT_DUPLICATE_CUSTOM');
   const result=await save(event,{encryptedBackup:true,saveAsFolder:true,text,mime:'application/json',filename:'sample-encrypted.json',folderName:'sample-encrypted',directory:root,externalAssetFolderName:'sample-encrypted-external-assets',externalAssetFiles:[{projectId:'fixture',nodeId:'node',field:'imageUrl',assetId:'asset',kind:'image',mime:'image/png',path:sourceFile}]});
   assert.equal(result.ok,true);assert.equal(fs.readFileSync(targetJson,'utf8'),text);
   const opened=await open(event,{});assert.equal(opened.ok,true);assert.equal(opened.content,text);assert.equal(opened.externalAssetBundle.files.length,1);

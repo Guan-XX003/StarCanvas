@@ -1,32 +1,29 @@
+import { NodeReferenceInput } from "./node-reference-input";
 /**
  * 视频生成节点：Seedance / 通义万相 / 通用视频三类 provider 的统一画布节点。
- * 覆盖模型选择（含收藏偏好）、提示词提及、参考素材、天玑人像、提交与任务展示。
+ * 覆盖模型选择（含收藏偏好）、提示词提及、参考素材、虚拟人像、提交与任务展示。
  * （原 bundle 局部名 We）自 bundle 反混淆迁入，行为保持一致。
  */
 import { memo as reactMemo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { NodeResizer, Position, useNodeConnections, useNodesData, useReactFlow } from "@xyflow/react";
-import { ArrowUp, CircleAlert, CirclePlay, Download, Film, Maximize2, RefreshCw, Square, Trash2, Type, Upload, X as CloseX } from "lucide-react";
+import { ArrowUp, CircleAlert, CirclePlay, Download, Film, Maximize2, RefreshCw, Square, Trash2, Type, X as CloseX } from "lucide-react";
 import localforage from "localforage";
 import { WANJUAN_DEFAULT_SEEDANCE_UPLOAD_MODE } from "../lib/upload-defaults";
 import { useWanJuanMediaBudget } from "../lib/media-budget";
 import { TongyiWanxiangLogo } from "./icons";
 import { wanjuanClearMentionPickerPosition, wanjuanDeleteMentionTokenAsUnit, wanjuanFormatMentionToken, wanjuanLegacyMentionToken, wanjuanMentionRangeFromPicker, wanjuanReplaceMentionToken, wanjuanShouldShowMentionPicker } from "../lib/mention";
+import { videoNodeMismatch } from "../lib/video-model-routing";
 import { parseSeedanceList, resolveModelApiBindingIdHelper } from "../lib/model-binding";
 import { resolveMediaModelContract } from "../lib/media-model-contract";
 import { WanJuanGetPreferredModel, WanJuanShouldAutoPreferredModel, WanJuanUseFavoriteModels } from "../lib/model-favorites";
 import { WanJuanNormalizeModelId, WanJuanParseModelList, WanJuanSameModelId } from "../lib/model-id";
 import { wanjuanResourceInList, wanjuanResourceKind, wanjuanResourceMatchesFilter, wanjuanResourceSameIdentity } from "../lib/resource";
 import { wanjuanUseBrokenResourceImage } from "../lib/resource-tabs";
-import { wanjuanNormalizeSeedanceVirtualPortraits, wanjuanPortableSeedancePortraitPreview, wanjuanSeedanceAssetUrl, wanjuanSeedancePortraitToResource } from "../lib/seedance";
-import { wanjuanGetSyncedTianjiSeedanceConfig } from "../lib/tianji-api";
-import { WANJUAN_TIANJI_LOCAL_PREVIEW_STORAGE_KEY } from "../lib/tianji-local-previews";
-import { wanjuanTianjiApplyLocalPreviews, wanjuanTianjiFlattenPortraitAssets, wanjuanTianjiPortraitAvailabilityFromItem, wanjuanTianjiRefreshPortraitAssets, wanjuanTianjiResolvePortraitAssetForNodeData } from "../lib/tianji-assets";
-import { wanjuanNextTianjiPortraitBindingRevision, wanjuanNormalizeTianjiPortraitAssets, wanjuanTianjiPortraitBindingRevision, wanjuanTianjiPortraitToResource } from "../lib/tianji-portrait";
+import { wanjuanNormalizeSeedanceVirtualPortraits, wanjuanSeedanceAssetUrl, wanjuanSeedancePortraitToResource } from "../lib/seedance";
 import { normalizeVideoAspectRatioValue } from "../lib/video-aspect-ratio";
 import { wanjuanResolveVideoParameterMode, wanjuanVideoParameterModeLabel } from "../lib/video-parameter-mode";
-import { WanJuanConfigButlerHelp } from "./config-butler-help";
 import { WanJuanNodeHandle } from "./render-mode";
 import { wanjuanRenderResourcePickerHeader, wanjuanRenderResourcePreview } from "./resource-picker";
 
@@ -52,14 +49,6 @@ export const WanJuanVideoNode = reactMemo(({
       isTongyiWanxiang = data.tongyiWanxiangNode === !0,
       tongyiWanxiangMode = data.tongyiWanxiangMode || `text-to-video`,
       seedanceUploadModeValue = data.seedanceUploadMode || WANJUAN_DEFAULT_SEEDANCE_UPLOAD_MODE,
-      seedanceModeValue = data.seedanceMode === `tianji` ? `tianji` : `official`,
-      tianjiGenerationMode = data.tianjiSeedanceGenerationMode || `text-to-video`,
-      tianjiGenerationModeOptions = [
-        { value: `text-to-video`, label: `文生视频` },
-        { value: `first-frame`, label: `首帧生视频` },
-        { value: `first-last`, label: `首尾帧生视频` },
-        { value: `reference-media`, label: `参考素材生视频` },
-      ],
       parseSeedanceList = (listText) =>
       String(listText || ``)
       .split(/[\s,，、]+/)
@@ -105,20 +94,14 @@ export const WanJuanVideoNode = reactMemo(({
         currentTongyiWanxiangModelText,
       ),
 	      activeVideoModelText =
-	      isSeedanceOrWanxiang && !isTongyiWanxiang && seedanceModeValue === `tianji` ?
-	      data.tianjiSeedanceModel || data.videoModel || `` :
 	      isSeedanceOrWanxiang && !isTongyiWanxiang ?
 	      data.seedanceModel || data.videoModel || `` :
 	      data.videoModel || ``,
 	      activeVideoSelectedModel =
-	      isSeedanceOrWanxiang && !isTongyiWanxiang && seedanceModeValue === `tianji` ?
-	      data.tianjiSelectedModel || data.selectedModel || `` :
 	      isSeedanceOrWanxiang && !isTongyiWanxiang ?
 	      data.seedanceSelectedModel || data.selectedModel || `` :
 	      data.selectedModel || ``,
 	      activeVideoModelManual =
-	      isSeedanceOrWanxiang && !isTongyiWanxiang && seedanceModeValue === `tianji` ?
-	      data.tianjiModelManual === !0 || (!data.tianjiSelectedModel && data.wanjuanModelManual === !0) :
 	      isSeedanceOrWanxiang && !isTongyiWanxiang ?
 	      data.seedanceModelManual === !0 || (!data.seedanceSelectedModel && data.wanjuanModelManual === !0) :
 	      data.wanjuanModelManual === !0,
@@ -127,7 +110,7 @@ export const WanJuanVideoNode = reactMemo(({
 			15`),
 	      ),
 	      defaultFirstVideoDuration = defaultVideoDurationOptions[0] || `10`,
-      seedanceResolutionOptions = parseSeedanceList(
+      baseSeedanceOptions = parseSeedanceList(
         isTongyiWanxiang ?
         data.tongyiWanxiangResolutions || `720P 1080P` :
         data.seedanceResolutions || `720p 1080p`,
@@ -136,8 +119,8 @@ export const WanJuanVideoNode = reactMemo(({
         label: value,
         value: value
       })),
-      firstSeedanceResolution =
-      seedanceResolutionOptions[0]?.value ||
+      initialSeedanceResolution =
+      baseSeedanceOptions[0]?.value ||
       (isTongyiWanxiang ? `720P` : `720p`),
       [prompt, setPrompt] = useState(data.prompt || ``),
       [size, setSize] = useState(
@@ -156,11 +139,11 @@ export const WanJuanVideoNode = reactMemo(({
       ),
 	      [seedanceResolution, setSeedanceResolution] = useState(
 	        data.selectedResolution &&
-	        seedanceResolutionOptions.some(
+	        baseSeedanceOptions.some(
 	          (resolution) => resolution.value === data.selectedResolution,
 	        ) ?
         data.selectedResolution :
-        firstSeedanceResolution,
+        initialSeedanceResolution,
 	      ),
 	      [selectedVideoQuality, setSelectedVideoQuality] = useState(data.selectedVideoQuality || data.selectedQuality || data.selectedResolution || `720P`),
 	      [selectedModel, _] = useState(() =>
@@ -213,11 +196,7 @@ export const WanJuanVideoNode = reactMemo(({
       [selectedContextResources, setSelectedContextResources] = useState(data.selectedContextResources || []),
       [seedancePortraitPickerOpen, setSeedancePortraitPickerOpen] = useState(!1),
       seedancePortraitPickerRef = useRef(null),
-	      [tianjiNodePortraitAssets, setTianjiNodePortraitAssets] = useState([]),
-	      [tianjiPortraitPickerRefreshing, setTianjiPortraitPickerRefreshing] = useState(!1),
 	      [seedancePortraitPickerPage, setSeedancePortraitPickerPage] = useState(1),
-	      [tianjiPortraitPickerReachedEnd, setTianjiPortraitPickerReachedEnd] = useState(!1),
-	      [tianjiPortraitPickerTotalCount, setTianjiPortraitPickerTotalCount] = useState(0),
 	      seedanceNodeVirtualPortraits = wanjuanNormalizeSeedanceVirtualPortraits(data.seedanceVirtualPortraits || []);
 	    const shouldRenderVideo = !!data.videoUrl && (data.wanjuanRenderMode === `full` || isHovered || selected);
 	    const wanjuanVideoMedia = useWanJuanMediaBudget(`video`, nodeId, shouldRenderVideo);
@@ -238,50 +217,13 @@ export const WanJuanVideoNode = reactMemo(({
 	          _(nextModel),
 	          updateNodeData(nodeId, {
 	            selectedModel: nextModel,
-	            ...(isSeedanceOrWanxiang && !isTongyiWanxiang && seedanceModeValue === `tianji` ? {
-	              tianjiSelectedModel: nextModel
-	            } : {}),
-	            ...(isSeedanceOrWanxiang && !isTongyiWanxiang && seedanceModeValue !== `tianji` ? {
+	            ...(isSeedanceOrWanxiang && !isTongyiWanxiang ? {
 	              seedanceSelectedModel: nextModel
 	            } : {}),
 	            wanjuanModelAuto: !0,
 	            wanjuanModelManual: !1
 	          }));
 	    };
-    let resolvePendingTianjiPortraitNodes = (assetsPayload, {
-      showToastResolved: showToastResolved = !1
-    } = {}) => {
-      let usableAssets = wanjuanTianjiFlattenPortraitAssets(assetsPayload);
-      if (!usableAssets.length) return 0;
-      let resolvedCount = 0;
-      setVideoNodes((nodes) =>
-        nodes.map((node: any) => {
-          if (node?.data?.tianjiPortraitBindingStatus !== `pending`) return node;
-          let resolved = wanjuanTianjiResolvePortraitAssetForNodeData(node.data, usableAssets);
-          if (!resolved?.assetId) return node;
-          resolvedCount += 1;
-          return {
-            ...node,
-            data: {
-              ...node.data,
-              tianjiPortraitAssetId: resolved.assetId,
-              tianjiPortraitGroupType: resolved.groupType || node.data.tianjiPortraitGroupType || `AIGC`,
-              tianjiPortraitPreviewUrl: resolved.imageUrl || node.data.tianjiPortraitPreviewUrl || node.data.imageUrl,
-              isTianjiPortrait: !0,
-              sourceOrigin: `tianji-portrait`,
-              tianjiPortraitBindingStatus: `ready`,
-              tianjiPortraitBindingMessage: `已自动绑定天玑素材库最终人像 ID`,
-              tianjiPortraitBoundAt: Date.now(),
-              tianjiPortraitBindingRevision: wanjuanNextTianjiPortraitBindingRevision(node.data),
-            },
-          };
-        }),
-      );
-      resolvedCount > 0 &&
-        showToastResolved &&
-        data.onShowToast?.(`已自动绑定 ${resolvedCount} 个等待中的天玑人像素材`);
-      return resolvedCount;
-    };
     (useEffect(() => {
         if (data.selectedContextResources) {
           let nextContextResources = isSeedanceOrWanxiang ?
@@ -303,37 +245,6 @@ export const WanJuanVideoNode = reactMemo(({
             }));
         }
       }, [data.selectedContextResources, isSeedanceOrWanxiang, nodeId, updateNodeData]),
-      useEffect(() => {
-        if (!isSeedanceOrWanxiang || seedanceModeValue !== `tianji`) return;
-        let cancelled = !1,
-	          applyTianjiPortraitAssets = async (stored) => {
-	            if (cancelled) return;
-		            let config = await wanjuanGetSyncedTianjiSeedanceConfig(),
-		              decoratedAssets = await wanjuanTianjiApplyLocalPreviews(config, stored?.tianjiSeedanceGroups || {}, stored?.tianjiSeedanceAssets || {});
-		            if (cancelled) return;
-		            setTianjiNodePortraitAssets(wanjuanNormalizeTianjiPortraitAssets(decoratedAssets));
-		            resolvePendingTianjiPortraitNodes(stored?.tianjiSeedanceAssets || {});
-	            setTianjiPortraitPickerReachedEnd(!1);
-	            setTianjiPortraitPickerTotalCount(0);
-	          };
-        if (typeof chrome < `u` && chrome.storage?.local) {
-	          chrome.storage.local.get([`tianjiSeedanceAssets`, `tianjiSeedanceGroups`, WANJUAN_TIANJI_LOCAL_PREVIEW_STORAGE_KEY], (stored) => void applyTianjiPortraitAssets(stored));
-	          let handleStorageChange = (changes, areaName) => {
-	            areaName === `local` &&
-	              (changes?.tianjiSeedanceAssets || changes?.tianjiSeedanceGroups || changes?.[WANJUAN_TIANJI_LOCAL_PREVIEW_STORAGE_KEY]) &&
-	              chrome.storage.local.get([`tianjiSeedanceAssets`, `tianjiSeedanceGroups`, WANJUAN_TIANJI_LOCAL_PREVIEW_STORAGE_KEY], (stored) => void applyTianjiPortraitAssets(stored));
-          };
-          chrome.storage.onChanged?.addListener?.(handleStorageChange);
-          return () => {
-            cancelled = !0;
-            chrome.storage.onChanged?.removeListener?.(handleStorageChange);
-          };
-        }
-	        void applyTianjiPortraitAssets({});
-        return () => {
-          cancelled = !0;
-        };
-      }, [isSeedanceOrWanxiang, seedanceModeValue, seedancePortraitPickerOpen]),
       useEffect(() => {
         if (!isSeedanceOrWanxiang) {
           seedanceApiConfigId !== `` && setSeedanceApiConfigId(``);
@@ -421,11 +332,21 @@ export const WanJuanVideoNode = reactMemo(({
         category: `video`, model: selectedModel, apiConfigs: data.apiConfigs,
         apiBindings: data.videoModelApiBindings, protocolBindings: data.videoModelProtocolBindings,
         registry: data.modelProtocolRegistry,
-        selectedApiConfigId: seedanceApiConfigId || data.selectedApiConfigId || data.apiConfigId,
+        selectedApiConfigId: data.selectedApiConfigId || data.apiConfigId,
         relaySelection:data.relaySelection,
       });
 	    let selectedVideoProtocolName = videoModelContract.protocolName,
 	      selectedVideoProtocol = videoModelContract.protocol || {},
+        jimengOptions = data.seedanceNode ? selectedVideoProtocol.parameterOptions : undefined,
+        exactJimeng = data.seedanceNode &&
+          selectedVideoProtocol.parameterAdapter?.resolutionValueMode === "dimension",
+        declaredSizes = selectedVideoProtocol.parameterOptions?.sizes,
+        seedanceResolutionOptions = exactJimeng ? [] : jimengOptions?.qualities?.length ?
+          jimengOptions.qualities.map(value => ({label:value, value})) : baseSeedanceOptions,
+        firstSeedanceResolution = seedanceResolutionOptions[0]?.value || initialSeedanceResolution,
+        availableSizes = Array.isArray(declaredSizes) && declaredSizes.length ? declaredSizes.join("\n") :
+          exactJimeng ? WANJUAN_VIDEO_SIZE_PRESETS.map(option => option.value).join("\n") :
+          jimengOptions?.aspectRatios?.length ? jimengOptions.aspectRatios.join("\n") : data.videoResolutions,
 	      inferredVideoParameterMode = wanjuanResolveVideoParameterMode(selectedVideoProtocol),
 	      videoParameterModeLocked = selectedVideoProtocol?.parameterModeLocked === true,
 	      videoParameterMode = isSeedanceOrWanxiang ? `ratio-quality` : videoParameterModeLocked ? inferredVideoParameterMode : data.videoParameterMode || inferredVideoParameterMode,
@@ -437,8 +358,8 @@ export const WanJuanVideoNode = reactMemo(({
 	      videoDurationOptions = (Array.isArray(selectedVideoProtocol?.parameterOptions?.durations) ? selectedVideoProtocol.parameterOptions.durations.map(String) : defaultVideoDurationOptions),
 	      firstVideoDuration = videoDurationOptions[0] || defaultFirstVideoDuration,
 	      qualityModelVariants = selectedVideoProtocol?.qualityModelVariants && typeof selectedVideoProtocol.qualityModelVariants === `object` ? selectedVideoProtocol.qualityModelVariants : {},
-      videoResolutionOptions = data.videoResolutions ?
-      parseSeedanceList(data.videoResolutions).map((value) => ({
+      videoResolutionOptions = availableSizes ?
+      parseSeedanceList(availableSizes).map((value) => ({
         label: value,
         value: value,
       })) :
@@ -649,65 +570,14 @@ export const WanJuanVideoNode = reactMemo(({
 	        }, []);
 	      })(),
 	      seedanceMentionPickerResources = seedanceMentionResources;
-	    let seedancePortraitPickerIsTianji = seedanceModeValue === `tianji`,
-	      seedancePortraitPickerTitle = seedancePortraitPickerIsTianji ? `天玑人像库` : `虚拟人像库`,
-	      seedancePortraitPickerItems = seedancePortraitPickerIsTianji ? tianjiNodePortraitAssets : seedanceNodeVirtualPortraits;
+    const seedancePortraitPickerTitle = `虚拟人像库`, seedancePortraitPickerItems = seedanceNodeVirtualPortraits;
 	    let seedancePortraitPickerPageSize = 10,
-	      seedancePortraitPickerLoadedPages = Math.max(1, Math.ceil(seedancePortraitPickerItems.length / seedancePortraitPickerPageSize)),
-	      seedancePortraitPickerRemotePages =
-	      seedancePortraitPickerIsTianji && tianjiPortraitPickerTotalCount ?
-	      Math.max(1, Math.ceil(tianjiPortraitPickerTotalCount / seedancePortraitPickerPageSize)) :
-	      0,
-	      seedancePortraitPickerTotalPages = seedancePortraitPickerRemotePages || seedancePortraitPickerLoadedPages,
+	      seedancePortraitPickerTotalPages = Math.max(1, Math.ceil(seedancePortraitPickerItems.length / seedancePortraitPickerPageSize)),
 	      seedancePortraitPickerCurrentPage = Math.min(Math.max(seedancePortraitPickerPage, 1), seedancePortraitPickerTotalPages),
 	      seedancePortraitPickerVisibleItems = seedancePortraitPickerItems.slice(
 	        (seedancePortraitPickerCurrentPage - 1) * seedancePortraitPickerPageSize,
 	        seedancePortraitPickerCurrentPage * seedancePortraitPickerPageSize,
-	      ),
-	      seedancePortraitPickerCanTryNextPage =
-	      seedancePortraitPickerIsTianji &&
-	      (seedancePortraitPickerRemotePages ?
-	        seedancePortraitPickerCurrentPage < seedancePortraitPickerRemotePages :
-	        seedancePortraitPickerVisibleItems.length === seedancePortraitPickerPageSize && tianjiPortraitPickerReachedEnd !== !0);
-    let loadTianjiPortraitPickerPage = async (pageNumber, { showLoadingToast: showLoadingToast = !0 } = {}) => {
-      if (!seedancePortraitPickerIsTianji || tianjiPortraitPickerRefreshing) return 0;
-      try {
-        setTianjiPortraitPickerRefreshing(!0);
-        showLoadingToast && data.onShowToast?.(`正在加载天玑人像第 ${pageNumber} 页...`);
-        let config = await wanjuanGetSyncedTianjiSeedanceConfig(),
-          refresh = await wanjuanTianjiRefreshPortraitAssets(config, {
-            preferredType: `AIGC`,
-            retries: pageNumber === 1 ? 1 : 0,
-            delayMs: 1200,
-            pageNumber: pageNumber,
-            pageSize: seedancePortraitPickerPageSize,
-          }),
-	          nextAssets = wanjuanNormalizeTianjiPortraitAssets(refresh?.assets || {}),
-	          nextTotalCount = refresh?.aigcTotal || 0;
-	        (setTianjiNodePortraitAssets(nextAssets),
-	          resolvePendingTianjiPortraitNodes(refresh?.assets || {}, {
-	            showToastResolved: !0
-	          }),
-	          setTianjiPortraitPickerTotalCount((current) => nextTotalCount || (pageNumber > 1 ? current : 0)),
-	          setTianjiPortraitPickerReachedEnd(nextTotalCount ? pageNumber >= Math.ceil(nextTotalCount / seedancePortraitPickerPageSize) : (refresh?.aigcCount || 0) < seedancePortraitPickerPageSize),
-	          refresh?.aigcCount > 0 && setSeedancePortraitPickerPage(pageNumber));
-        return refresh?.aigcCount || 0;
-      } catch (error) {
-        (console.error(`Load Tianji portrait page failed`, error),
-          data.onShowToast?.(`加载天玑人像失败：${error?.message || error}`));
-        return 0;
-      } finally {
-        setTianjiPortraitPickerRefreshing(!1);
-      }
-    };
-    let refreshTianjiPortraitPicker = async () => {
-      if (!seedancePortraitPickerIsTianji || tianjiPortraitPickerRefreshing) return;
-      data.onShowToast?.(`正在刷新天玑人像库...`);
-      let loadedCount = await loadTianjiPortraitPickerPage(1, {
-        showLoadingToast: !1
-      });
-      loadedCount > 0 && data.onShowToast?.(`天玑人像库已刷新：第 1 页 ${loadedCount} 个素材`);
-    };
+	      );
     (useEffect(() => {
         data.prompt !== void 0 && data.prompt !== prompt && setPrompt(data.prompt);
       }, [data.prompt]),
@@ -728,17 +598,16 @@ export const WanJuanVideoNode = reactMemo(({
           setSeedancePortraitPickerPage(seedancePortraitPickerCurrentPage);
       }, [seedancePortraitPickerCurrentPage, seedancePortraitPickerPage]),
       useEffect(() => {
-        let sizeOptions = data.videoResolutions ?
-          parseSeedanceList(data.videoResolutions) :
+        let sizeOptions = availableSizes ?
+          parseSeedanceList(availableSizes) :
           [];
         let currentSize = String(data.size || ``).trim();
         if (sizeOptions.length > 0 && (!data.size || !sizeOptions.includes(currentSize))) {
           let firstSize = sizeOptions[0];
-          size !== firstSize && (setSize(firstSize), updateNodeData(nodeId, {
-            size: firstSize
-          }));
+          if (size !== firstSize) setSize(firstSize);
+          updateNodeData(nodeId, { size: firstSize });
         }
-      }, [data.videoResolutions, data.size, size, nodeId, updateNodeData]),
+      }, [availableSizes, data.size, size, nodeId, updateNodeData]),
 	      useEffect(() => {
 	        applyPreferredVideoModel();
 	      }, [activeVideoModelText, activeVideoSelectedModel, activeVideoModelManual, selectedModel, data.wanjuanModelAuto, favoriteModels.favorites, nodeId, updateNodeData]),
@@ -834,6 +703,11 @@ export const WanJuanVideoNode = reactMemo(({
 	        data.videoUrl && !data.loading && setIsExpanded(!1);
 	      }, [data.videoUrl, data.loading]));
     let handleGenerate = () => {
+      const problem = videoNodeMismatch(data.seedanceNode ? "seedanceNode" : "videoNode", data.relaySelection?.model || selectedModel);
+      if (!isTongyiWanxiang && (problem || (!selectedModel && !data.relaySelection))) {
+        data.onShowToast?.(problem || (data.seedanceNode ? "请先连接 SD / Seedance 模型" : "请先连接视频模型"));
+        return;
+      }
       if (selectedVideoProtocol?.blockedReason) {
         data.onShowToast?.(selectedVideoProtocol.blockedReason);
         return;
@@ -851,7 +725,7 @@ export const WanJuanVideoNode = reactMemo(({
         selectedModel,
         String(selectedSeconds || firstVideoDuration).split(/[\s,，、]+/)[0]?.trim() ||
         firstVideoDuration,
-        isSeedanceOrWanxiang && seedanceModeValue !== `tianji` ? seedanceApiConfigId || void 0 : void 0,
+        isSeedanceOrWanxiang ? seedanceApiConfigId || void 0 : void 0,
         requestAspectRatio,
       );
     };
@@ -905,78 +779,6 @@ export const WanJuanVideoNode = reactMemo(({
       );
       data.onShowToast?.(`已添加虚拟人像参考`);
     };
-    let addTianjiPortraitToNode = async (portrait, index = 0) => {
-      if (portrait?.localUploaded) {
-        data.onShowToast?.(`这张人像还没有从天玑素材库返回，请稍后刷新素材列表后再选择`);
-        return;
-      }
-      let tianjiAssetAvailability = String(portrait?.availability || wanjuanTianjiPortraitAvailabilityFromItem(portrait)).trim();
-      if (tianjiAssetAvailability !== `ready`) {
-        data.onShowToast?.(tianjiAssetAvailability === `failed` ? `这张天玑人像处理失败，请在设置中查看详情或重新上传` : tianjiAssetAvailability === `pending` ? `这张天玑人像还在预处理，请稍后刷新素材列表` : `这张天玑人像没有明确的 Active 状态，暂不能作为已审核素材使用`);
-        return;
-      }
-      let resource = wanjuanTianjiPortraitToResource(portrait, index);
-      if (!resource) {
-        data.onShowToast?.(`天玑人像缺少 Active 素材 ID，请先在设置中刷新素材`);
-        return;
-      }
-      setSeedancePortraitPickerOpen(!1);
-	      let displayImageUrl = resource.previewUrl || resource.thumbnailUrl || ``;
-	      try {
-	        if (displayImageUrl && !/^file:\/\//i.test(displayImageUrl))
-	          displayImageUrl = await wanjuanPortableSeedancePortraitPreview(displayImageUrl) || displayImageUrl;
-      } catch (error) {
-        console.warn(`Tianji portrait preview portable fallback`, error);
-      }
-      let tianjiPortraitImageNodeId = `tianji-portrait-image-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-      setVideoNodes((nodes) => {
-        let currentNode = nodes.find((node: any) => node.id === nodeId),
-          currentPosition = currentNode?.position || {
-            x: 0,
-            y: 0
-          },
-          baseX = Number(currentPosition.x),
-          baseY = Number(currentPosition.y);
-        Number.isFinite(baseX) || (baseX = 0);
-        Number.isFinite(baseY) || (baseY = 0);
-        return nodes.concat({
-          id: tianjiPortraitImageNodeId,
-          type: `imageNode`,
-          position: {
-            x: baseX - 360,
-            y: baseY + 20
-          },
-          style: {
-            width: 224,
-            height: 224
-          },
-          data: {
-	            imageUrl: displayImageUrl,
-            thumbnailUrl: displayImageUrl || void 0,
-	            tianjiPortraitLocalPreviewUrl: /^file:\/\//i.test(displayImageUrl) ? displayImageUrl : void 0,
-            label: resource.name || resource.label || `天玑人像`,
-            tianjiPortraitAssetId: resource.tianjiPortraitAssetId,
-            tianjiPortraitGroupType: resource.groupType,
-            tianjiPortraitBindingStatus: `ready`,
-            tianjiPortraitBindingMessage: `已从天玑 Active 素材库绑定`,
-            tianjiPortraitBindingRevision: wanjuanTianjiPortraitBindingRevision(resource) || 1,
-            tianjiPortraitSourceId: resource.id || void 0,
-            isTianjiPortrait: !0,
-            sourceOrigin: `tianji-portrait`,
-          },
-        });
-      });
-      setEdges((edges) =>
-        edges.some((edge: any) => edge.source === tianjiPortraitImageNodeId && edge.target === nodeId) ?
-        edges :
-        edges.concat({
-          id: `e-${tianjiPortraitImageNodeId}-${nodeId}`,
-          source: tianjiPortraitImageNodeId,
-          target: nodeId,
-        }),
-      );
-      data.onShowToast?.(`已添加天玑人像参考`);
-    };
     let peAspectRatio = (() => {
       if (data.videoAspectRatio) return data.videoAspectRatio;
       let ratioMatch = String(size || data.size || ``).trim().match(
@@ -987,111 +789,6 @@ export const WanJuanVideoNode = reactMemo(({
         height = Number(ratioMatch[2]);
       return width > 0 && height > 0 ? `${width} / ${height}` : void 0;
     })();
-    let seedanceModeToggle =
-	      isSeedanceOrWanxiang && !isTongyiWanxiang ?
-	      jsxs(`div`, {
-	        className: `mb-2 nodrag flex w-full items-center wanjuan-seedance-mode-switch`,
-	        onClick: (event) => event.stopPropagation(),
-	        children: [
-	          jsxs(`div`, {
-	            className: `grid w-full grid-cols-2 gap-1.5 rounded-md bg-transparent`,
-	            children: [
-		              jsxs(`button`, {
-		                type: `button`,
-		                className: `h-8 min-w-0 rounded-md border px-2 text-[12px] font-semibold leading-none transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap ${seedanceModeValue === `official` ? `border-blue-300 bg-blue-600 text-white shadow-[0_0_0_1px_rgba(96,165,250,0.22),0_6px_14px_rgba(37,99,235,0.22)]` : `border-[#515762] bg-[#202226] text-gray-300 hover:border-[#6b7280] hover:bg-[#2a2d33] hover:text-gray-100`}`,
-		                onClick: (event) => {
-		                  let modeModelText = data.seedanceModel || data.videoModel || ``,
-		                    modeCurrentModel = data.seedanceSelectedModel || (seedanceModeValue === `official` ? selectedModel : ``) || ``,
-		                    modeManual = data.seedanceModelManual === !0,
-		                    modeSelectedModel = WanJuanGetPreferredModel(modeModelText, modeCurrentModel, favoriteModels.favorites, {
-		                      manual: modeManual,
-		                      auto: !modeManual
-		                    });
-		                  (event.stopPropagation(),
-		                    modeSelectedModel && _(modeSelectedModel),
-		                    (wanjuanModelManualRef.current = modeManual),
-		                    updateNodeData(nodeId, {
-		                      seedanceMode: `official`,
-		                      videoModel: modeModelText,
-		                      selectedModel: modeSelectedModel,
-		                      seedanceSelectedModel: modeSelectedModel,
-		                      wanjuanModelAuto: !modeManual,
-		                      wanjuanModelManual: modeManual,
-		                    }));
-		                },
-	                children: [
-	                  seedanceModeValue === `official` &&
-	                  jsx(`span`, {
-	                    className: `h-1.5 w-1.5 rounded-full bg-blue-300 shadow-[0_0_6px_rgba(147,197,253,0.65)]`,
-	                  }),
-	                  jsx(`span`, {
-	                    children: `官方兼容`,
-	                  }),
-	                ],
-	              }),
-			              jsxs(`div`, {
-			                className: `relative min-w-0`,
-			                children: [
-			                  jsxs(`button`, {
-			                    type: `button`,
-			                    className: `h-8 w-full min-w-0 rounded-md border px-2 pr-7 text-[12px] font-semibold leading-none transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap ${seedanceModeValue === `tianji` ? `border-blue-300 bg-blue-600 text-white shadow-[0_0_0_1px_rgba(96,165,250,0.22),0_6px_14px_rgba(37,99,235,0.22)]` : `border-[#515762] bg-[#202226] text-gray-300 hover:border-[#6b7280] hover:bg-[#2a2d33] hover:text-gray-100`}`,
-			                    onClick: (event) => {
-			                      let modeModelText = data.tianjiSeedanceModel || data.videoModel || ``,
-			                        modeCurrentModel = data.tianjiSelectedModel || (seedanceModeValue === `tianji` ? selectedModel : ``) || ``,
-			                        modeManual = data.tianjiModelManual === !0,
-			                        modeSelectedModel = WanJuanGetPreferredModel(modeModelText, modeCurrentModel, favoriteModels.favorites, {
-			                          manual: modeManual,
-			                          auto: !modeManual
-			                        });
-			                      (event.stopPropagation(),
-			                        modeSelectedModel && _(modeSelectedModel),
-			                        (wanjuanModelManualRef.current = modeManual),
-			                        updateNodeData(nodeId, {
-			                          seedanceMode: `tianji`,
-				                          tianjiSeedanceGenerationMode: data.tianjiSeedanceGenerationMode || `text-to-video`,
-			                          videoModel: modeModelText,
-			                          selectedModel: modeSelectedModel,
-			                          tianjiSelectedModel: modeSelectedModel,
-			                          wanjuanModelAuto: !modeManual,
-			                          wanjuanModelManual: modeManual,
-			                        }));
-			                    },
-			                    children: [
-			                      seedanceModeValue === `tianji` &&
-			                      jsx(`span`, {
-			                        className: `h-1.5 w-1.5 rounded-full bg-blue-300 shadow-[0_0_6px_rgba(147,197,253,0.65)]`,
-			                      }),
-			                      jsx(`span`, {
-			                        children: `天玑真人`,
-			                      }),
-			                    ],
-			                  }),
-			                  jsx(`span`, {
-			                    className: `wanjuan-seedance-tianji-help nodrag`,
-			                    onClick: (event) => event.stopPropagation(),
-			                    onMouseDown: (event) => event.stopPropagation(),
-			                    children: jsx(WanJuanConfigButlerHelp, {
-			                      tone: `info`,
-			                      placement: `above-end`,
-			                      title: `天玑模式说明`,
-			                      children: jsxs(Fragment, {
-			                        children: [
-				                          `1. 参考素材模式最多支持 9 张图片、3 个视频、3 个音频；视频/音频总时长分别不超过 15 秒。`,
-			                          jsx(`br`, {}),
-			                          `2. 使用真人图片生成时，需要先在图片节点完成天玑人像审核；如果图片中没有人物正面或脸部，可以不用审核，直接连接作为参考。`,
-			                          jsx(`br`, {}),
-			                          `3. 如果图片节点的天玑人像审核回绑 ID 失败，可以在天玑人像库刷新素材，选择已审核完成的人像图片使用。`,
-			                        ],
-			                      }),
-			                    }),
-			                  }),
-			                ],
-			              }),
-	            ],
-	          }),
-	        ],
-	      }) :
-      null;
     return jsxs(`div`, {
       className: `flex flex-col items-center group/node transition-all w-full h-full min-w-[160px] min-h-[160px] ${selected ? `z-50` : `z-10`}`,
       children: [
@@ -1129,7 +826,7 @@ export const WanJuanVideoNode = reactMemo(({
           onClick: () => setIsExpanded(!isExpanded),
           children: [
             jsxs(`div`, {
-              className: `flex justify-center items-center gap-1 text-gray-400 text-[10px] py-1 border-b border-[#2a2a2a] bg-[#222] flex-shrink-0 drag-handle relative z-20`,
+              className: `wj-video-heading flex justify-center items-center gap-1 text-gray-400 text-[10px] py-1 border-b border-[#2a2a2a] bg-[#222] flex-shrink-0 drag-handle relative z-20`,
               children: [
                 isTongyiWanxiang ?
                 jsx(TongyiWanxiangLogo, {
@@ -1137,7 +834,7 @@ export const WanJuanVideoNode = reactMemo(({
                   className: `text-purple-400`,
                 }) :
                 jsx(Film, {
-                  size: 10,
+                  size: 14,
                   className: `text-blue-500`
                 }),
                 jsx(`span`, {
@@ -1384,39 +1081,11 @@ export const WanJuanVideoNode = reactMemo(({
                 !data.videoUrl &&
                 !data.loading &&
                 !data.errorMessage &&
-                jsxs(`div`, {
-                  className: `flex flex-col items-center justify-center gap-3 absolute inset-0 bg-[#151515] group-hover/display:bg-[#1a1a1a] transition-colors`,
-                  children: [
-                    jsxs(`div`, {
-                      className: `w-16 h-16 rounded-2xl bg-[#222] border-2 border-dashed border-[#333] group-hover/display:border-blue-500/50 flex flex-col items-center justify-center gap-1 cursor-pointer hover:bg-[#2a2a2a] transition-all`,
-                      onClick: (event) => {
-                        (event.stopPropagation(), fileInputRef.current?.click());
-                      },
-                      children: [
-                        jsx(Upload, {
-                          size: 20,
-                          className: `text-gray-500 group-hover/display:text-blue-500 transition-colors`,
-                        }),
-                        jsx(`span`, {
-                          className: `text-[9px] text-gray-500 font-medium`,
-                          children: `上传`,
-                        }),
-                      ],
-                    }),
-                    jsxs(`div`, {
-                      className: `flex flex-col items-center gap-1`,
-                      children: [
-                        jsx(`span`, {
-                          className: `text-gray-500 text-xs font-medium`,
-                          children: `空节点`,
-                        }),
-                        jsx(`span`, {
-                          className: `text-gray-600 text-[10px]`,
-                          children: `点击配置参数`,
-                        }),
-                      ],
-                    }),
-                  ],
+                jsx(NodeReferenceInput, {
+                  expanded: isExpanded,
+                  image: false,
+                  onToggle: () => setIsExpanded(!isExpanded),
+                  onUpload: () => fileInputRef.current?.click(),
                 }),
                 data.errorMessage &&
                 !data.loading &&
@@ -1606,14 +1275,6 @@ export const WanJuanVideoNode = reactMemo(({
 	                      jsxs(`div`, {
 	                        className: `flex-1 nodrag relative flex flex-col`,
 		                        children: [
-		                          seedanceModeToggle,
-		                          seedanceModeValue === `tianji` && jsx(`select`, {
-		                            className: `mb-2 h-8 w-full rounded-md border border-[#444] bg-[#202226] px-2 text-[11px] text-gray-200 outline-none focus:border-blue-500`,
-		                            value: tianjiGenerationMode,
-		                            onChange: (event) => updateNodeData(nodeId, { tianjiSeedanceGenerationMode: event.target.value }),
-		                            onClick: (event) => event.stopPropagation(),
-		                            children: tianjiGenerationModeOptions.map((option) => jsx(`option`, { value: option.value, children: option.label }, option.value)),
-		                          }),
 		                          jsx(`textarea`, {
 	                            className: `block w-full h-20 bg-transparent text-[15px] text-gray-200 resize-y min-h-[80px] outline-none leading-relaxed placeholder-gray-600 font-sans custom-scrollbar nodrag wanjuan-video-prompt-textarea`,
                             placeholder: isSeedanceOrWanxiang && !isTongyiWanxiang ?
@@ -1882,13 +1543,38 @@ export const WanJuanVideoNode = reactMemo(({
                       jsxs(`div`, {
                         className: `relative nodrag flex items-center`,
                         ref: menuRef,
+                        onKeyDown: (event) => {
+                          if (event.key !== "Escape" || !menuOpen) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setMenuOpen(false);
+                          menuRef.current?.querySelector(".wj-video-specs")?.focus({ preventScroll: true });
+                        },
                         children: [
                           jsxs(`button`, {
-                            className: `flex items-center gap-1 h-6 px-2 bg-transparent hover:bg-[#2a2a2a] border border-transparent hover:border-[#333] rounded text-[11px] text-gray-300 transition-colors cursor-pointer max-w-[120px] wanjuan-node-picker-trigger`,
-	                            onClick: (event) => {
-	                              (event.stopPropagation(), setSeedanceApiMenuOpen(!1), setIsMentionPickerOpen(!1), T(!1), j(!1), setSeedancePortraitPickerOpen(!1), setMenuOpen(!menuOpen));
-	                            },
-	                            title: isSeedanceOrWanxiang ? `选择比例和时长` : `${wanjuanVideoParameterModeLabel(videoParameterMode)}参数`,
+                            className: `flex items-center gap-1 h-6 px-2 bg-transparent hover:bg-[#2a2a2a] border border-transparent hover:border-[#333] rounded text-[11px] text-gray-300 transition-colors cursor-pointer wj-video-specs wanjuan-node-picker-trigger`,
+	                            "aria-expanded": menuOpen,
+                            onClick: (event) => {
+                              event.stopPropagation();
+                              if (!menuOpen) {
+                                const button = event.currentTarget;
+                                const frame = button.getBoundingClientRect();
+                                const zoom = frame.height / button.offsetHeight || 1;
+                                const canvas = button.closest(".react-flow")?.getBoundingClientRect();
+                                const above = frame.top - (canvas?.top || 0);
+                                const below = (canvas?.bottom || window.innerHeight) - frame.bottom - 76;
+                                const holder = menuRef.current;
+                                holder.dataset.below = String(above < 365 * zoom && below > above);
+                                holder.style.setProperty("--spec-room", Math.max(80, (Math.max(above, below) - 16) / zoom) + "px");
+                              }
+                              setSeedanceApiMenuOpen(false);
+                              setIsMentionPickerOpen(false);
+                              T(false);
+                              j(false);
+                              setSeedancePortraitPickerOpen(false);
+                              setMenuOpen(!menuOpen);
+                            },
+                            title: isSeedanceOrWanxiang ? `选择比例和时长` : `${wanjuanVideoParameterModeLabel(videoParameterMode)}参数`,
                             children: [
                               jsx(Square, {
                                 size: 12,
@@ -1896,7 +1582,7 @@ export const WanJuanVideoNode = reactMemo(({
                               }),
                               jsxs(`span`, {
                                 className: `truncate`,
-	                                children: isSeedanceOrWanxiang ?
+	                                children: exactJimeng ? [size, ` · `, `${selectedSeconds || firstVideoDuration}s`] : isSeedanceOrWanxiang ?
                                   [
                                     size || `16:9`,
                                     ` · `,
@@ -1907,7 +1593,7 @@ export const WanJuanVideoNode = reactMemo(({
                                     `auto` :
                                     `${selectedSeconds || firstVideoDuration}s`,
 	                                  ] : videoParameterMode === `ratio-quality` ?
-	                                  [selectedAspectRatio, ` · `, selectedVideoQuality, ` · `, `${selectedSeconds || firstVideoDuration}s`] :
+	                                  [selectedAspectRatio, ` · `, videoQualityOptions.length ? selectedVideoQuality : "渠道默认清晰度", ` · `, `${selectedSeconds || firstVideoDuration}s`] :
 	                                  videoParameterMode === `follow-source` ?
 	                                  [wanjuanVideoParameterModeLabel(videoParameterMode), Object.keys(qualityModelVariants).length ? ` · ${selectedVideoQuality}` : ``, ` · ${selectedSeconds || firstVideoDuration}s`] :
 	                                  [
@@ -1922,7 +1608,7 @@ export const WanJuanVideoNode = reactMemo(({
                           }),
                           menuOpen &&
 	                          jsxs(`div`, {
-	                            className: `absolute bottom-full left-0 mb-1 w-48 bg-[#222] border border-[#333] rounded-lg shadow-xl p-3 z-50 flex flex-col gap-3 max-h-64 overflow-y-auto custom-scrollbar`,
+	                            className: `wj-spec-menu nowheel absolute bottom-full left-0 mb-1 w-48 bg-[#222] border border-[#333] rounded-lg shadow-xl p-3 z-50 flex flex-col gap-3 max-h-64 overflow-y-auto custom-scrollbar`,
 	                            style: {
 	                              zIndex: 13000
 	                            },
@@ -1989,10 +1675,10 @@ export const WanJuanVideoNode = reactMemo(({
 	                                children: [
 	                                  jsx(`div`, {
 	                                    className: `text-[10px] text-gray-500 mb-2 px-1`,
-		                                    children: isSeedanceOrWanxiang ? `比例` : `精确分辨率`,
+		                                    children: isSeedanceOrWanxiang && !exactJimeng ? `比例` : `精确分辨率`,
                                   }),
                                   jsx(`div`, {
-                                    className: `flex flex-wrap gap-1.5`,
+                                    className: isSeedanceOrWanxiang && !exactJimeng ? "wj-spec-ratios gap-1.5" : "flex flex-wrap gap-1.5",
                                     children: videoResolutionOptions.map(
                                       (sizeOption) =>
                                       jsx(
@@ -2021,7 +1707,7 @@ export const WanJuanVideoNode = reactMemo(({
                                     children: `比例`,
                                   }),
                                   jsx(`div`, {
-                                    className: `flex flex-wrap gap-1.5`,
+                                    className: `wj-spec-ratios gap-1.5`,
                                     children: videoAspectRatioOptions.map(
                                       (ratioOption) =>
                                       jsx(
@@ -2071,7 +1757,7 @@ export const WanJuanVideoNode = reactMemo(({
                                     children: `分辨率`,
                                   }),
                                   jsx(`div`, {
-                                    className: `flex flex-wrap gap-1.5`,
+                                    className: `wj-spec-resolutions gap-1.5`,
                                     children: seedanceResolutionOptions.map(
                                       (resolutionOption) =>
                                       jsx(
@@ -2101,7 +1787,7 @@ export const WanJuanVideoNode = reactMemo(({
                                     children: `时长 (秒)`,
                                   }),
                                   jsx(`div`, {
-                                    className: `flex flex-wrap gap-1.5`,
+                                    className: `wj-spec-durations gap-1.5`,
                                     children: videoDurationOptions
                                       .map((seconds, index) =>
                                         jsxs(
@@ -2224,16 +1910,6 @@ export const WanJuanVideoNode = reactMemo(({
                                   jsxs(`div`, {
                                     className: `flex items-center gap-1`,
                                     children: [
-                                      seedancePortraitPickerIsTianji &&
-                                      jsx(`button`, {
-                                        type: `button`,
-                                        disabled: tianjiPortraitPickerRefreshing,
-                                        onClick: (event) => {
-                                          (event.preventDefault(), event.stopPropagation(), refreshTianjiPortraitPicker());
-                                        },
-                                        className: `h-6 px-2 rounded-md border border-[#333] bg-[#202020] text-[10px] text-gray-300 hover:text-white hover:border-cyan-500 hover:bg-[#263238] disabled:opacity-60 disabled:cursor-not-allowed transition-colors`,
-                                        children: tianjiPortraitPickerRefreshing ? `刷新中` : `刷新素材`,
-                                      }),
                                       jsx(`button`, {
                                         onClick: () => setSeedancePortraitPickerOpen(!1),
                                         className: `text-gray-500 hover:text-white p-1`,
@@ -2250,7 +1926,7 @@ export const WanJuanVideoNode = reactMemo(({
                                 children: seedancePortraitPickerItems.length === 0 ?
                                   jsx(`div`, {
                                     className: `text-center text-gray-500 text-xs py-10 px-3`,
-                                    children: seedancePortraitPickerIsTianji ? `暂无天玑人像，请先在设置中上传或刷新素材` : `暂无虚拟人像，请先在设置中添加`,
+                                    children: `暂无虚拟人像，请先在设置中添加`,
                                   }) :
                                   jsxs(`div`, {
                                     className: `flex flex-col gap-2`,
@@ -2258,20 +1934,17 @@ export const WanJuanVideoNode = reactMemo(({
                                       jsx(`div`, {
                                         className: `grid grid-cols-3 gap-2`,
 	                                        children: seedancePortraitPickerVisibleItems.map((portrait, index) => {
-	                                          let absoluteIndex = (seedancePortraitPickerCurrentPage - 1) * seedancePortraitPickerPageSize + index,
-	                                            portraitAvailability = String(portrait?.availability || wanjuanTianjiPortraitAvailabilityFromItem(portrait)).trim(),
-	                                            portraitUnavailable = seedancePortraitPickerIsTianji && (portrait.localUploaded || portraitAvailability !== `ready`),
-	                                            portraitStateLabel = portrait.localUploaded || portraitAvailability === `pending` ? `审核中` : portraitAvailability === `failed` ? `处理失败` : portraitAvailability === `unknown` ? `状态未知` : ``;
+	                                          let absoluteIndex = (seedancePortraitPickerCurrentPage - 1) * seedancePortraitPickerPageSize + index;
 	                                          return jsxs(
 	                                            `div`, {
-	                                              className: `aspect-square bg-[#111] rounded border ${portraitUnavailable ? `border-dashed border-[#444] opacity-60 cursor-not-allowed` : `border-[#333] hover:border-cyan-500 cursor-pointer`} overflow-hidden relative group wanjuan-mention-picker-item`,
-	                                              title: seedancePortraitPickerIsTianji ? `${portrait.name || `天玑人像`} · ${portraitStateLabel || (portrait.localPreviewUrl ? `本地预览` : portrait.imageUrl ? `官方预览` : `无预览`)}` : `${portrait.name || `虚拟人像`} · ${wanjuanSeedanceAssetUrl(portrait.assetId)}`,
+	                                              className: `aspect-square bg-[#111] rounded border border-[#333] hover:border-cyan-500 cursor-pointer overflow-hidden relative group wanjuan-mention-picker-item`,
+	                                              title: `${portrait.name || `虚拟人像`} · ${wanjuanSeedanceAssetUrl(portrait.assetId)}`,
                                               onMouseDown: (event) => event.preventDefault(),
-                                              onClick: () => seedancePortraitPickerIsTianji ? addTianjiPortraitToNode(portrait, absoluteIndex) : addSeedanceVirtualPortraitToNode(portrait, absoluteIndex),
+                                              onClick: () => addSeedanceVirtualPortraitToNode(portrait, absoluteIndex),
                                               children: [
-	                                                (portrait.displayPreviewUrl || portrait.previewUrl || portrait.imageUrl) ?
+	                                                (portrait.previewUrl || portrait.imageUrl) ?
 	                                                jsx(`img`, {
-	                                                  src: portrait.displayPreviewUrl || portrait.previewUrl || portrait.imageUrl,
+	                                                  src: portrait.previewUrl || portrait.imageUrl,
                                                   className: `w-full h-full object-cover`,
                                                   onError: wanjuanUseBrokenResourceImage,
                                                 }) :
@@ -2281,13 +1954,13 @@ export const WanJuanVideoNode = reactMemo(({
                                                 }),
                                                 jsx(`div`, {
                                                   className: `absolute left-0 right-0 bottom-0 bg-black/75 text-[9px] text-cyan-100 text-center truncate px-1`,
-	                                                  children: portraitStateLabel ? `${portraitStateLabel} · ${portrait.name || portrait.assetId || portrait.portraitAssetId}` : portrait.name || portrait.assetId || portrait.portraitAssetId,
+	                                                  children: portrait.name || portrait.assetId,
                                                 }),
                                                 jsx(`div`, {
                                                   className: `absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity`,
                                                   children: jsx(`span`, {
                                                     className: `text-[10px] text-white`,
-	                                                    children: portraitUnavailable ? portraitStateLabel || `暂不可用` : `选择`,
+	                                                    children: `选择`,
                                                   }),
                                                 }),
                                               ],
@@ -2296,7 +1969,7 @@ export const WanJuanVideoNode = reactMemo(({
                                           );
                                         }),
                                       }),
-                                      (seedancePortraitPickerItems.length > seedancePortraitPickerPageSize || seedancePortraitPickerCanTryNextPage) &&
+                                      (seedancePortraitPickerItems.length > seedancePortraitPickerPageSize) &&
                                       jsxs(`div`, {
                                         className: `flex items-center justify-between gap-2 border-t border-[#333] pt-2 text-[10px] text-gray-400`,
                                         children: [
@@ -2314,30 +1987,20 @@ export const WanJuanVideoNode = reactMemo(({
                                             children: [
                                               seedancePortraitPickerCurrentPage,
                                               ` / `,
-                                              seedancePortraitPickerCurrentPage >= seedancePortraitPickerTotalPages && seedancePortraitPickerCanTryNextPage ?
-                                              `?` :
                                               seedancePortraitPickerTotalPages,
                                             ],
                                           }),
                                           jsx(`button`, {
                                             type: `button`,
-                                            disabled: tianjiPortraitPickerRefreshing || seedancePortraitPickerCurrentPage >= seedancePortraitPickerTotalPages && !seedancePortraitPickerCanTryNextPage,
+                                        disabled: seedancePortraitPickerCurrentPage >= seedancePortraitPickerTotalPages,
 	                                            onClick: async (event) => {
 	                                              event.preventDefault();
 	                                              event.stopPropagation();
 	                                              let nextPage = seedancePortraitPickerCurrentPage + 1;
-	                                              if (nextPage <= seedancePortraitPickerLoadedPages) {
-	                                                setSeedancePortraitPickerPage(nextPage);
-	                                                return;
-	                                              }
-                                              let loadedCount = await loadTianjiPortraitPickerPage(nextPage);
-                                              if (!loadedCount) {
-                                                setTianjiPortraitPickerReachedEnd(!0);
-                                                data.onShowToast?.(`天玑人像第 ${nextPage} 页暂无素材`);
-                                              }
+                                          setSeedancePortraitPickerPage(nextPage);
                                             },
                                             className: `h-6 min-w-[54px] px-2 rounded-md border border-[#333] bg-[#202020] text-[10px] text-gray-300 hover:text-white hover:border-cyan-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors`,
-                                            children: tianjiPortraitPickerRefreshing ? `加载中` : `下一页`,
+                                            children: `下一页`,
                                           }),
                                         ],
                                       }),
@@ -2422,7 +2085,7 @@ export const WanJuanVideoNode = reactMemo(({
 	                                          apiBindings: data.videoModelApiBindings,
 	                                          protocolBindings: data.videoModelProtocolBindings,
 	                                          registry: data.modelProtocolRegistry,
-	                                          selectedApiConfigId: seedanceApiConfigId || data.selectedApiConfigId || data.apiConfigId,
+	                                          selectedApiConfigId: data.selectedApiConfigId || data.apiConfigId,
 	                                        }),
 	                                        modelProtocol = modelProtocolContract.protocol || {},
 	                                        modelParameterMode = wanjuanResolveVideoParameterMode(modelProtocol),
@@ -2431,14 +2094,10 @@ export const WanJuanVideoNode = reactMemo(({
 	                                      (matchedQuality && setSelectedVideoQuality(matchedQuality),
 	                                        _(model),
 	                                        updateNodeData(nodeId, {
-	                                          selectedModel: model,
+	                                          selectedModel: model, relaySelection: undefined,
 	                                          videoParameterMode: modelParameterMode,
 	                                          ...(matchedQuality ? { selectedVideoQuality: matchedQuality } : {}),
-	                                          ...(isSeedanceOrWanxiang && !isTongyiWanxiang && seedanceModeValue === `tianji` ? {
-	                                            tianjiSelectedModel: model,
-	                                            tianjiModelManual: !0
-	                                          } : {}),
-	                                          ...(isSeedanceOrWanxiang && !isTongyiWanxiang && seedanceModeValue !== `tianji` ? {
+	                                          ...(isSeedanceOrWanxiang && !isTongyiWanxiang ? {
 	                                            seedanceSelectedModel: model,
 	                                            seedanceModelManual: !0
 	                                          } : {}),
@@ -2662,7 +2321,7 @@ export const WanJuanVideoNode = reactMemo(({
                         ],
                       }) :
                       jsxs(`div`, {
-                            className: `flex items-center bg-[#2a2a2a] rounded-full p-1 pl-3 border border-[#333] hover:border-gray-500 transition-colors cursor-pointer group/btn`,
+                            className: `wj-run-action flex items-center bg-[#2a2a2a] rounded-full p-1 pl-3 border border-[#333] hover:border-gray-500 transition-colors cursor-pointer group/btn`,
                             title: selectedVideoProtocol?.blockedReason || undefined,
                             "aria-disabled": !!selectedVideoProtocol?.blockedReason,
                             onClick: (event) => {
@@ -2675,7 +2334,7 @@ export const WanJuanVideoNode = reactMemo(({
                               }),
                               jsx(`button`, {
                                 disabled: !!selectedVideoProtocol?.blockedReason,
-                                className: `bg-white text-black w-6 h-6 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors`,
+                                "aria-label": "生成", type: "button", className: `bg-white text-black w-6 h-6 rounded-full flex items-center justify-center hover:bg-gray-200 transition-colors`,
                                 children: jsx(ArrowUp, {
                                   size: 14,
                                   strokeWidth: 3,

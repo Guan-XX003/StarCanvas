@@ -558,6 +558,7 @@ export function WanJuanSettingsSectionB(props: any) {
                         ready: props.connectionsReady,
                         onAssistant: props.onConfigureWithAssistant,
                         onOpenBackup: () => setActiveSettingsTab(`data`),
+                        onAutoConnect: props.onAutoConnect, onCanvas: props.onReturnToCanvas,
                         onImport: props.onImportModelTemplate,
                         onAddConnection: () => setApiConfigs(current => [...current, { id: crypto.randomUUID(), name: ``, url: ``, key: ``, protocolFormat: `auto` }]),
                         editor: jsx(WanJuanSettingsApiConfigSection, { apiConfigs, setApiConfigs, appLanguage }),

@@ -1,3 +1,4 @@
+import { normalizeCanvasSeedance } from "../lib/video-model-routing";
 /**
  * createNodeAt。自 bundle 抽出，逐字搬运、行为不变。
  */
@@ -166,7 +167,7 @@ export function use_createNodeAt(deps: UseCreateNodeAtDeps) {
       let {
           __nodeId,
           ...cleanNodeData
-        } = nodeData || {},
+        } = normalizeCanvasSeedance(nodeType, nodeData || {}),
         newNodeId = typeof __nodeId == `string` && __nodeId ? __nodeId : `${nodeType}-${Date.now()}`,
         newNode = {
           id: newNodeId,
@@ -274,8 +275,6 @@ export function use_createNodeAt(deps: UseCreateNodeAtDeps) {
             tongyiWanxiangResolutions: nodeType === `tongyiWanxiangNode` ? tongyiWanxiangResolutions : undefined,
             tongyiWanxiangRatios: nodeType === `tongyiWanxiangNode` ? tongyiWanxiangRatios : undefined,
             videoModel: nodeType === `seedanceNode` ?
-              cleanNodeData.seedanceMode === `tianji` ?
-              tianjiSeedanceModel :
               seedanceModel :
               nodeType === `tongyiWanxiangNode` ?
               tongyiWanxiangTextModels :
@@ -283,6 +282,7 @@ export function use_createNodeAt(deps: UseCreateNodeAtDeps) {
               videoModel :
               undefined,
             videoDurations: nodeType === `seedanceNode` ? seedanceDurations : nodeType === `tongyiWanxiangNode` ? tongyiWanxiangDurations : nodeType === `videoNode` ? videoDurations : undefined,
+            seedanceMode: nodeType === "seedanceNode" ? "official" : undefined,
             seedanceModel: nodeType === `seedanceNode` ? seedanceModel : undefined,
             tianjiSeedanceModel: nodeType === `seedanceNode` ? tianjiSeedanceModel : undefined,
             videoResolutions: nodeType === `seedanceNode` ?

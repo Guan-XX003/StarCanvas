@@ -453,3 +453,8 @@ html body .wj-assistant-toolbar-launch.wj-assistant-launch{position:relative;ins
 .wj-app-guide section{margin-top:15px;padding:14px;border:1px solid var(--wj-control-border);border-radius:12px;background:var(--wj-surface-2)}
 .wj-app-guide a{display:inline-flex;align-items:center;gap:6px;margin-top:14px;text-decoration:underline}
 .wj-app-guide :is(button,a):focus-visible{outline:2px solid var(--wj-accent);outline-offset:2px}
+
+.wj-welcome-divider { display: flex; width: 100%; padding: 6px 0; background: transparent; border: none; cursor: pointer; align-items: center; gap: 12px; margin: 20px 0 14px; color: var(--wj-muted); font-size: 12px; }
+.wj-welcome-divider::before, .wj-welcome-divider::after { content: ""; height: 1px; flex: 1; background: var(--wj-control-border); }
+.wj-welcome-divider[aria-expanded=true] svg { transform: rotate(180deg); }
+.wj-welcome-divider:hover { color: var(--wj-text); }

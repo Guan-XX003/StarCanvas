@@ -84,7 +84,16 @@ async function main() {
     };
     let ready = false;
     for (let attempt = 0; attempt < 120 && !ready; attempt += 1) {
-      ready = await evaluate("!!document.querySelector('.wanjuan-canvas-bottom-dock')");
+      // The fresh profile opens a modal that takes focus after the dock mounts.
+      // Dismiss it as a first-time user would before exercising keyboard navigation.
+      ready = await evaluate(`(() => {
+        const later = document.querySelector('.wj-welcome .wj-assistant-text-button');
+        if (later) { later.click(); return false; }
+        const tools = document.querySelector('.wanjuan-canvas-bottom-dock button[title="打开工具"]');
+        if (!tools || document.querySelector('#wanjuan-boot-splash')) return false;
+        const rect = tools.getBoundingClientRect();
+        return tools.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2));
+      })()`);
       if (!ready) await sleep(250);
     }
     assert.ok(ready, "Canvas dock did not render");

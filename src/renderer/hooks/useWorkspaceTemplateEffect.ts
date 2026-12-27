@@ -46,7 +46,7 @@ export function useWorkspaceTemplateEffect(deps: UseWorkspaceTemplateEffectDeps)
 			      nodeProviderHint = (node) => {
 			          let nodeData = node?.data || {};
 			          if (node?.type === `tongyiWanxiangNode`) return `tongyi-wanxiang`;
-			          if (node?.type === `seedanceNode`) return nodeData.seedanceMode === `tianji` ? `tianji-seedance` : `seedance`;
+			          if (node?.type === `seedanceNode`) return `seedance`;
 			          if (node?.type === `promptNode`) return `image`;
 			          if (node?.type === `textNode`) return `text`;
 			          if ([`audioNode`, `ttsMusicNode`, `musicNode`].includes(node?.type)) return `audio`;
@@ -90,11 +90,10 @@ export function useWorkspaceTemplateEffect(deps: UseWorkspaceTemplateEffectDeps)
 			          sourceNodeId: node?.id || ``,
 			          sourceProjectId: projectIdRef.current || projectId || `default`,
 			          modelName,
-			          generationMode: nodeData.tianjiSeedanceGenerationMode || nodeData.tongyiWanxiangMode || (type === `image` ? `text-to-image` : type === `audio` ? `text-to-audio` : type === `text` ? `text-generation` : `text-to-video`),
+			          generationMode: nodeData.tongyiWanxiangMode || (type === `image` ? `text-to-image` : type === `audio` ? `text-to-audio` : type === `text` ? `text-generation` : `text-to-video`),
 			          params: {
 			            ...safeParameters,
-			            seedanceMode: nodeData.seedanceMode || (node?.type === `seedanceNode` ? `official` : ``),
-			            tianjiSeedanceGenerationMode: nodeData.tianjiSeedanceGenerationMode || ``,
+			            seedanceMode: node?.type === `seedanceNode` ? `official` : ``,
 			            selectedSeconds: nodeData.selectedSeconds || ``,
 			            selectedResolution: nodeData.selectedResolution || ``,
 			            size: nodeData.size || ``,
@@ -135,7 +134,6 @@ export function useWorkspaceTemplateEffect(deps: UseWorkspaceTemplateEffectDeps)
 			            selectedModel: String(template.modelName || ``),
 			            wanjuanModelManual: template.sourceProvider === `tongyi-wanxiang` ? true : undefined,
 			            seedanceMode: params.seedanceMode === `tianji` || template.sourceProvider === `tianji-seedance` ? `tianji` : `official`,
-			            tianjiSeedanceGenerationMode: params.tianjiSeedanceGenerationMode || template.generationMode || `text-to-video`,
 			            selectedSeconds: params.selectedSeconds || undefined,
 			            selectedResolution: params.selectedResolution || undefined,
 			            size: params.size || undefined,
@@ -184,7 +182,6 @@ export function useWorkspaceTemplateEffect(deps: UseWorkspaceTemplateEffectDeps)
 			            generateAudio: parameters.generateAudio,
 			            watermark: parameters.watermark,
 			            seedanceMode: providerHint === `tianji-seedance` ? `tianji` : providerHint.includes(`seedance`) ? `official` : undefined,
-			            tianjiSeedanceGenerationMode: String(template.generationMode || ``) || undefined,
 			            tongyiWanxiangMode: providerHint === `tongyi-wanxiang` ? String(template.generationMode || `text-to-video`) : undefined,
 			          };
 			        createNodeAt(nodeType, position, nodeData);

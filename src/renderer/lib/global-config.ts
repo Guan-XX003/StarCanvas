@@ -150,11 +150,12 @@ export const resolveTaskPollUrl = ({
   return buildMediaApiUrl(baseUrl, resolvedPath);
 };
 
-export const resolveSeedanceTaskPollUrl = (baseUrl: unknown, taskId: unknown) => {
+export const resolveSeedanceTaskPollUrl = (baseUrl: unknown, taskId: unknown, pollPath?: unknown) => {
   let officialArk = false;
   try { officialArk = new URL(String(baseUrl || ``)).hostname.toLowerCase() === `ark.cn-beijing.volces.com`; }
   catch { /* The existing gateway path remains unchanged. */ }
-  return buildMediaApiUrl(baseUrl, `${officialArk ? `/api/v3` : ``}/contents/generations/tasks/${encodeURIComponent(String(taskId || ``))}`);
+  const v3 = officialArk || pollPath === "/api/v3/contents/generations/tasks/{taskId}";
+  return buildMediaApiUrl(baseUrl, `${v3 ? `/api/v3` : ``}/contents/generations/tasks/${encodeURIComponent(String(taskId || ``))}`);
 };
 
 export const resolveTaskApiCredential = ({

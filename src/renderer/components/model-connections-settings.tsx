@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bot, Cable, ChevronDown, List, Plus, Settings2 } from "lucide-react";
+import { Bot, Cable, ChevronDown, List, Plus, Settings2, Search, X, Type, Image, Video, AudioLines, Music2, Layers } from "lucide-react";
 import { changeManagedRelayOptIn, type AccountState } from "../lib/account";
 import { jixinTemplateConnections, listConfiguredModels, listJixinTemplateModels } from "../lib/model-connections";
 import "../styles/model-connections.css";
+import { QuickModelConnection } from "./quick-model-connection";
+import type { AutoConnect } from "../lib/auto-model-connection";
 
+const modelIcons = {text:Type,image:Image,video:Video,audio:AudioLines,music:Music2,jimeng:Layers,tianji:Layers};
 const translations = {
   "zh-CN": {
-    title: "模型与连接", models: "已配置模型", connections: "服务连接", advanced: "高级设置", close: "关闭",
-    summary: "在助手里配置 API，或在这里查看模型和管理连接。", assistant: "让助手配置", manual: "手动添加",
-    noModels: "还没有配置模型", noConnections: "还没有手动连接", addHint: "添加服务地址、密钥和模型后，就能在画布里选择使用。",
+    title: "模型与连接", more: "其他连接方式", all: "全部", models: "已配置模型", search: "搜索模型或连接", connections: "服务连接", advanced: "高级设置", close: "关闭",
+    summary: "填入请求地址和密钥，画布会自动分配模型到对应节点。", assistant: "让助手配置", manual: "手动添加",
+    noResults: "没有匹配的模型，试试其他名称或类别。", noModels: "还没有配置模型", noConnections: "还没有手动连接", addHint: "连接服务后，模型将按节点类型列在这里。",
     ready: "已填写密钥", noKey: "未填写密钥", edit: "编辑连接", first: "列表首选", missing: "连接已缺失",
     categoryDefault: "跟随类别设置", special: "专用设置", auto: "自动检测", source: "连接", protocol: "协议",
     template: "导入模板", templateTitle: "极鑫 · 模型模板", templateHint: "勾选要导入的模型。已有模型、绑定、密钥和默认项不覆盖；导入不验证服务可用性。",
@@ -22,9 +25,9 @@ const translations = {
     advancedHint: "手动模型参数、配置方案和服务商管理。", backup: "配置备份与恢复", text: "文本", image: "图片", video: "视频", audio: "音频", music: "音乐", jimeng: "即梦", tianji: "天玑",
   },
   "zh-TW": {
-    title: "模型與連線", models: "已設定模型", connections: "服務連線", advanced: "進階設定", close: "關閉",
-    summary: "在助理中設定 API，或在此檢視模型與管理連線。", assistant: "交給助理設定", manual: "手動新增",
-    noModels: "尚未設定模型", noConnections: "尚無手動連線", addHint: "新增服務位址、金鑰和模型後，即可在畫布中選用。",
+    title: "模型與連線", more: "其他連線方式", all: "全部", models: "已設定模型", search: "搜尋模型或連線", connections: "服務連線", advanced: "進階設定", close: "關閉",
+    summary: "輸入位址及金鑰，畫布會自動分配模型到對應節點。", assistant: "交給助理設定", manual: "手動新增",
+    noResults: "找不到符合的模型，請嘗試其他名稱或類別。", noModels: "尚未設定模型", noConnections: "尚無手動連線", addHint: "連線後，模型會依節點類型列在這裡。",
     ready: "已填寫金鑰", noKey: "未填寫金鑰", edit: "編輯連線", first: "清單首選", missing: "連線已遺失",
     categoryDefault: "跟隨類別設定", special: "專用設定", auto: "自動偵測", source: "連線", protocol: "協定",
     template: "匯入範本", templateTitle: "極鑫 · 模型範本", templateHint: "勾選要匯入的模型。不覆寫既有模型、綁定、金鑰或預設項目；匯入不驗證服務可用性。",
@@ -38,9 +41,9 @@ const translations = {
     advancedHint: "手動模型參數、設定方案與服務商管理。", backup: "設定備份與還原", text: "文字", image: "圖片", video: "影片", audio: "音訊", music: "音樂", jimeng: "即夢", tianji: "天璣",
   },
   "en-US": {
-    title: "Models & connections", models: "Configured models", connections: "Connections", advanced: "Advanced settings", close: "Close",
-    summary: "Configure APIs in the assistant, or review models and manage connections here.", assistant: "Configure with assistant", manual: "Add manually",
-    noModels: "No models configured", noConnections: "No manual connections", addHint: "Add an endpoint, API key and model to use it on the canvas.",
+    title: "Models & connections", more: "Other connection methods", all: "All", models: "Configured models", search: "Search models or connections", connections: "Connections", advanced: "Advanced settings", close: "Close",
+    summary: "Enter your endpoint and key to assign models to canvas nodes automatically.", assistant: "Configure with assistant", manual: "Add manually",
+    noResults: "No matching models. Try a different name or category.", noModels: "No models configured", noConnections: "No manual connections", addHint: "Connected models will appear here by node type.",
     ready: "API key entered", noKey: "No API key", edit: "Edit connections", first: "First in list", missing: "Connection missing",
     categoryDefault: "Category configuration", special: "Dedicated settings", auto: "Auto detect", source: "Connection", protocol: "Protocol",
     template: "Import template", templateTitle: "Jixin · Model template", templateHint: "Select models to add. Existing models, bindings, keys, and defaults stay unchanged. Import does not verify availability.",
@@ -55,6 +58,11 @@ const translations = {
   },
 } as const;
 
+function ModelIcon({kind}: {kind:keyof typeof modelIcons}) {
+  const Icon = modelIcons[kind];
+  return <span className="wj-kind-icon"><Icon size={16} aria-hidden="true"/></span>;
+}
+
 export function modelConnectionsCopy(language: string) {
   return translations[language as keyof typeof translations] || translations["zh-CN"];
 }
@@ -62,14 +70,14 @@ export function modelConnectionsCopy(language: string) {
 type Props = {
   language: string; section: "api" | "models"; selectSection: (section: "api" | "models") => void;
   settings: any; account: AccountState; isVisible: boolean; ready: boolean;
-  onAssistant: () => void;
+  onAutoConnect: AutoConnect; onCanvas: () => void; onAssistant: () => void;
   onOpenBackup: () => void;
   onImport: (ids: string[], channelId: string) => Promise<{ added: number; skipped: number }>;
   onAddConnection: () => void; editor: ReactNode; advanced: ReactNode;
 };
 
 export function ModelConnectionsSettings({ language, section, selectSection, settings, account, isVisible, ready,
-  onAssistant, onOpenBackup, onImport, onAddConnection, editor, advanced }: Props) {
+  onAutoConnect, onCanvas, onAssistant, onOpenBackup, onImport, onAddConnection, editor, advanced }: Props) {
   const t = modelConnectionsCopy(language);
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState<"" | "advanced" | "template" | "managed">("");
@@ -80,6 +88,13 @@ export function ModelConnectionsSettings({ language, section, selectSection, set
   const [status, setStatus] = useState("");
   const reviewedManaged = useRef<{ accountId: string; enable: boolean } | null>(null);
   const models = useMemo(() => listConfiguredModels(settings), [settings]);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [search, setSearch] = useState("");
+  const [kind, setKind] = useState<keyof typeof modelIcons | "">("");
+  const query = search.trim().toLowerCase();
+  const visibleModels = useMemo(() => models.filter(row =>
+    (!kind || row.category === kind) && [row.name, row.channelName, t[row.category]].some(value => value.toLowerCase().includes(query))), [models, query, t, kind]);
+  useEffect(() => { if (!isVisible || section !== "models") { setSearch(""); setKind(""); } }, [isVisible, section]);
   const templateModels = useMemo(() => panel === "template" ? listJixinTemplateModels() : [], [panel]);
   const managed = account.managedRelayOptedIn === true;
   const showManaged = account.authenticated && (managed || account.featureFlags?.relayManagedConfig === true && account.relay?.managed === true);
@@ -120,19 +135,32 @@ export function ModelConnectionsSettings({ language, section, selectSection, set
       <div><h1>{t.title}</h1><p>{t.summary}</p></div>
       <button type="button" className="wanjuan-settings-button" disabled={!ready} onClick={() => open("advanced")}><Settings2 size={15}/>{t.advanced}</button>
     </header>
-    <div className="wj-model-connections-actions">
-      <button type="button" className="wanjuan-settings-save-button" disabled={!ready} onClick={onAssistant}><Bot size={16}/>{t.assistant}</button>
+    {ready && isVisible && <QuickModelConnection initialOpen={!models.length} language={language}
+      connect={onAutoConnect} onCanvas={onCanvas} activeCategory={kind} onCategory={category => {
+        selectSection("models"); setSearch(""); setKind(current => current === category ? "" : category);
+        requestAnimationFrame(() => { searchInput.current?.focus(); searchInput.current?.select(); });
+      }} onAdded={() => { setKind(""); setSearch(""); setEditing(false); selectSection("models"); }}/>}
+    <details className="wj-other-methods">
+      <summary>{t.more}<ChevronDown size={14}/></summary>
+      <div className="wj-model-connections-actions">
+      <button type="button" className="wanjuan-settings-button" disabled={!ready} onClick={onAssistant}><Bot size={16}/>{t.assistant}</button>
       <button type="button" className="wanjuan-settings-button" disabled={!ready} onClick={() => {selectSection("api"); onAddConnection(); setEditing(true);}}><Plus size={15}/>{t.manual}</button>
       <button type="button" className="wanjuan-settings-button" disabled={!ready} onClick={() => open("template")}>{t.template}</button>
-    </div>
-    <nav className="wj-model-connections-tabs" aria-label={t.title}>
+      </div>
+    </details>
+    <nav className="wj-model-connections-tabs" data-section={section} aria-label={t.title}>
       <button type="button" className="wanjuan-settings-button wj-model-connection-tab" aria-pressed={section === "models"} onClick={() => selectSection("models")}><List size={15}/>{t.models}</button>
       <button type="button" className="wanjuan-settings-button wj-model-connection-tab" aria-pressed={section === "api"} onClick={() => selectSection("api")}><Cable size={15}/>{t.connections}</button>
     </nav>
     {!ready ? <p role="status">{t.loading}</p> : section === "models" ?
       <div className="wanjuan-settings-card wj-model-connections-list">
-        {models.length ? <ul>{models.map(model => <li key={`${model.category}:${model.name}`}>
-          <div><small>{t[model.category]}</small><strong data-wanjuan-i18n-skip>{model.name}</strong></div>
+        {!!models.length && <div className="wj-quick-search">
+          <Search size={16} aria-hidden="true"/>
+          {kind && <button className="wj-kind-clear" type="button" onClick={() => {setKind("");searchInput.current?.focus();}} aria-label={t.all}>{t[kind]} <X size={13}/></button>}
+          <input ref={searchInput} type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder={t.search} aria-label={t.search}/>
+          <small aria-live="polite">{visibleModels.length} / {models.length}</small></div>}
+        {models.length && !visibleModels.length ? <p className="wj-model-connections-empty" role="status">{t.noResults}</p> : models.length ? <ul>{visibleModels.map(model => <li key={`${model.category}:${model.name}`}>
+          <div className="wj-model-name"><ModelIcon kind={model.category}/><div><strong data-wanjuan-i18n-skip>{model.name}</strong><small>{t[model.category]}</small></div></div>
           <div title={t.source}>{model.special ? t.special : model.missing ? t.missing : model.channelName ? <span data-wanjuan-i18n-skip>{model.channelName}</span> : t.categoryDefault}</div>
           <div title={t.protocol}>{model.protocol && model.protocol !== "auto" ? <span data-wanjuan-i18n-skip>{model.protocol}</span> : t.auto}{model.first && <small>{t.first}</small>}</div>
         </li>)}</ul> : <div className="wj-model-connections-empty"><strong>{t.noModels}</strong><p>{t.addHint}</p></div>}

@@ -2507,8 +2507,10 @@ html:is(.theme-dark, .theme-graphite) input[type="range"]::-moz-range-thumb {
   transform-style: preserve-3d;
 }
 
-.react-flow__renderer,
-.react-flow__nodes,
+/* Permanent compositing makes text blurry at fractional zoom. Keep edges
+   separate, but release text layers on pointerup, cancel and window blur. */
+html.wanjuan-canvas-dragging .react-flow__renderer,
+html.wanjuan-canvas-dragging .react-flow__nodes,
 .react-flow__edges {
   will-change: transform;
 }

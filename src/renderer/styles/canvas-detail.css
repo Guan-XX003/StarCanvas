@@ -1,0 +1,188 @@
+/* The hit areas and the edge anchors must not move on hover. */
+.wanjuan-studio .react-flow__node { --node-tint: var(--studio-focus); }
+.wanjuan-studio .react-flow__node-promptNode { --node-tint: #9985f8 }
+.wanjuan-studio .react-flow__node-seedanceNode { --node-tint: #39b49b }
+.wanjuan-studio :is(.react-flow__node-audioNode,.react-flow__node-musicNode,.react-flow__node-ttsMusicNode) { --node-tint: #d99b4b }
+.wanjuan-studio .react-flow__node-textNode { --node-tint: #8294ad }
+
+html body .wanjuan-studio .react-flow__node .wj-video-heading {
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 0 13px;
+  height: 34px;
+  font-size: 12px;
+  font-weight: 550;
+  background: var(--studio-card) !important;
+  color: var(--studio-ink) !important;
+  border-color: var(--studio-line) !important;
+}
+.wanjuan-studio .react-flow__node :is(.wj-text-symbol,.wj-video-heading > svg) { color: var(--node-tint) !important }
+.wanjuan-studio .wj-reference-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: radial-gradient(ellipse at 50% 43%, color-mix(in srgb,var(--node-tint) 6%,transparent),transparent 74%),var(--studio-rail);
+  container-type: size;
+}
+.wanjuan-studio .wj-image-heading {
+  position: absolute;
+  top: 10px;
+  left: 13px;
+  color: var(--studio-secondary);
+  font-weight: 550;
+  font-size: 12px;
+  pointer-events: none;
+}
+.wanjuan-studio .wj-reference-empty button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+html body .wanjuan-studio .wj-reference-empty button.wj-reference-add {
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--studio-ink) !important;
+  background: var(--studio-raised) !important;
+  border: 1px solid color-mix(in srgb,var(--node-tint) 22%,var(--studio-line)) !important;
+  box-shadow: 0 2px 5px rgb(0 0 0 / .07);
+}
+.wanjuan-studio .wj-reference-add svg { color: var(--node-tint) !important }
+html body .wanjuan-studio .wj-reference-empty button.wj-reference-toggle {
+  padding: 6px 9px;
+  font-size: 11px;
+  color: var(--studio-secondary) !important;
+  background: transparent !important;
+}
+html body .wanjuan-studio .wj-reference-empty button.wj-reference-add:is(:hover,:focus-visible) {
+  border-color: var(--node-tint) !important;
+  background: color-mix(in srgb,var(--node-tint) 10%,var(--studio-raised)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--node-tint) 11%,transparent);
+}
+html body .wanjuan-studio .wj-reference-empty button.wj-reference-toggle:is(:hover,:focus-visible) {
+  color: var(--studio-ink) !important;
+  background: var(--studio-hover) !important;
+}
+@container (max-height: 128px) {
+  .wanjuan-studio .wj-image-heading { display: none }
+  html body .wanjuan-studio .wj-reference-empty button.wj-reference-add { padding: 5px 9px }
+}
+html body .wanjuan-studio .react-flow__node .wj-pin-area .react-flow__handle.wj-pin {
+  position: relative !important;
+  inset: auto !important;
+  width: 10px !important;
+  height: 10px !important;
+  border-radius: 50% !important;
+  border: 2px solid var(--studio-card) !important;
+  transform: none !important;
+  background: var(--studio-secondary) !important;
+  box-shadow: 0 0 0 1px var(--studio-line) !important;
+  transition: none;
+}
+html body .wanjuan-studio .react-flow__node .wj-pin-area .react-flow__handle.wj-pin-small {
+  width: 8px !important;
+  height: 8px !important;
+}
+html body .wanjuan-studio .react-flow__node.selected .wj-pin-area .react-flow__handle.wj-pin,
+html body .wanjuan-studio .react-flow__node .wj-pin-area:hover .react-flow__handle.wj-pin,
+html body .wanjuan-studio .react-flow__node .wj-pin-area .react-flow__handle.wj-pin.valid {
+  background: var(--studio-focus) !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb,var(--studio-focus) 19%,transparent) !important;
+}
+html body .wanjuan-studio .react-flow__edge:hover .wanjuan-flow-edge-main,
+html body .wanjuan-studio .react-flow__edge .wanjuan-flow-edge-main.wj-edge-related {
+  stroke: var(--studio-focus) !important;
+  stroke-width: 2;
+}
+html body .wanjuan-studio .react-flow__node .wanjuan-node-config-panel:focus-within {
+  border-color: color-mix(in srgb,var(--studio-focus) 68%,var(--studio-line)) !important;
+}
+html body .wanjuan-studio .react-flow__node .wj-run-action:not([aria-disabled=true]):is(:hover,:focus-within) {
+  border-color: var(--studio-focus) !important;
+  background: color-mix(in srgb,var(--studio-focus) 12%,var(--studio-raised)) !important;
+}
+html body .wanjuan-studio .react-flow__node .wj-run-action[aria-disabled=true] { cursor: not-allowed; opacity: .7 }
+html body .wanjuan-studio .wanjuan-canvas-bottom-dock button.wanjuan-canvas-dock-button:not(.is-active):not(:disabled):is(:hover,:focus-visible) {
+  background: color-mix(in srgb,var(--studio-focus) 10%,var(--studio-raised)) !important;
+}
+html body .wanjuan-studio .wanjuan-canvas-bottom-dock button.wanjuan-canvas-dock-button:not(:disabled):is(:hover,:focus-visible) svg {
+  color: var(--studio-focus) !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.wanjuan-canvas-dragging,.wanjuan-canvas-lite,.wj-perf-performance,[data-wanjuan-performance-profile=performance])
+  .wanjuan-studio :is(.wj-reference-empty button,.wj-pin-area .wj-pin,.wj-run-action,.wanjuan-flow-edge-main,.wanjuan-node-config-panel) {
+    transition: background-color 140ms var(--studio-ease),color 140ms var(--studio-ease),
+      border-color 140ms var(--studio-ease),box-shadow 140ms var(--studio-ease),stroke 140ms var(--studio-ease);
+  }
+  html:not(.wanjuan-canvas-dragging,.wanjuan-canvas-lite,.wj-perf-performance,[data-wanjuan-performance-profile=performance])
+  .wanjuan-studio :is(.wj-reference-add,.wj-run-action:not([aria-disabled=true])) svg {
+    transition: transform 150ms var(--studio-ease);
+  }
+  .wanjuan-studio .wj-reference-add:hover svg,
+  .wanjuan-studio .wj-run-action:not([aria-disabled=true]):hover svg { transform: translateY(-1px) }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wanjuan-studio :is(.wj-reference-empty button,.wj-run-action,.wanjuan-flow-edge-main,.wj-pin,.wanjuan-node-config-panel) {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+/* Keep duration readable in the desktop shell, which caps older controls at 116px. */
+html body .wanjuan-studio .react-flow__node .wanjuan-video-node-toolbar-options > .relative:has(> button.wj-video-specs) {
+  flex: 0 0 auto !important;
+  max-width: 100%;
+}
+html body .wanjuan-studio .react-flow__node .wanjuan-video-node-toolbar-options button.wj-video-specs[title] {
+  max-width: min(100%, 204px) !important;
+  font-variant-numeric: tabular-nums;
+}
+html body .wanjuan-studio .react-flow__node .wanjuan-node-config-panel textarea.wanjuan-video-prompt-textarea {
+  padding: 8px 10px !important;
+  border-radius: 9px !important;
+}
+html body .wanjuan-studio .react-flow__node .wj-spec-menu {
+  width: 300px;
+  max-height: min(384px, var(--spec-room,256px));
+  gap: 10px;
+  background: var(--studio-raised) !important;
+  color: var(--studio-ink) !important;
+  border-color: var(--studio-line) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--studio-shadow);
+  overscroll-behavior: contain;
+}
+.wanjuan-studio [data-below=true] > .wj-spec-menu { top: calc(100% + 4px); bottom: auto }
+.wanjuan-studio .wj-spec-menu > div { flex-shrink: 0 }
+html body .wanjuan-studio .wj-spec-menu > div > div:first-child {
+  font-size: 11px;
+  color: var(--studio-secondary) !important;
+  margin-bottom: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.wanjuan-canvas-dragging,.wanjuan-canvas-lite,.wj-perf-performance,[data-wanjuan-performance-profile=performance])
+    .wanjuan-studio .wj-spec-menu { animation: wj-spec-reveal 130ms var(--studio-ease) both }
+}
+@keyframes wj-spec-reveal { from { opacity: 0 } to { opacity: 1 } }
+.wanjuan-studio .wj-spec-menu :is(.wj-spec-ratios,.wj-spec-resolutions,.wj-spec-durations) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+}
+.wanjuan-studio .wj-spec-menu .wj-spec-durations { grid-template-columns: repeat(6, minmax(0,1fr)) }
+html body .wanjuan-studio .wj-spec-menu :is(.wj-spec-durations,.grid-cols-4) button {
+  padding-inline: 3px !important;
+  font-variant-numeric: tabular-nums;
+}
+/* Keep short option groups balanced, and leave room for longer model labels. */
+.wanjuan-studio .wj-spec-menu .wj-spec-durations:has(> button:nth-child(4):last-child) {
+  grid-template-columns: repeat(4, minmax(0,1fr));
+}
+@media (prefers-reduced-motion: reduce) {
+  .wanjuan-studio .wj-spec-menu { animation: none !important }
+}
