@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { canvasRequest } from './starcanvas-canvas.mjs';
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { projectRequest, starcanvasRequest, waitForStarCanvasTask } from "./starcanvas-client.mjs";
 import { normalizeTianjiAutomationPayload } from "./starcanvas-tianji-input.mjs";
 
-const usage = "用法：status | canvas read|place|preview|apply|undo|preflight|generate|workflow|resume|resources|favorite|rename|backup|backups|restore --json <JSON or -> | project list | project create --project <current> --name <name> --request-id <key> | project open --project <current> --target <id> --request-id <key> | models | tasks | image generate | video generate | tianji generate | media import --type image|video|audio --source <path-or-url> | task get|wait|cancel|export | operation submit --json '<request>' | operation get|cancel <id> --receipt <receipt>";
+const usage = "用法：doctor | connect | status | canvas read|place|preview|apply|undo|preflight|generate|workflow|resume|resources|favorite|rename|backup|backups|restore --json <JSON or -> | project list | project create --project <current> --name <name> --request-id <key> | project open --project <current> --target <id> --request-id <key> | models | tasks | image generate | video generate | tianji generate | media import --type image|video|audio --source <path-or-url> | task get|wait|cancel|export | operation submit --json '<request>' | operation get|cancel <id> --receipt <receipt>";
 const fail = (error) => { console.error(JSON.stringify({ok:false,code:error?.code||'CLI_ERROR',error:String(error?.message||error),...(error?.permission?{permission:error.permission}:{}),...(error?.idempotencyKey?{idempotencyKey:error.idempotencyKey}:{})})); process.exitCode = 1; };
 const option = (args, name, fallback = "") => { const i = args.indexOf(name); return i >= 0 ? String(args[i + 1] || fallback) : fallback; };
 const options = (args, name) => args.flatMap((value, index) => value === name && args[index + 1] ? [String(args[index + 1])] : []);
@@ -43,6 +44,35 @@ try {
       params[field]=args[i+1];
     }
     print(await projectRequest(subcommand,params));
+  }
+  else if (command === 'connect') {
+    // Local JSON snippet only. Do not import the host environment or credentials.
+    const base=process.platform==='darwin'?path.join(os.homedir(),'Library','Application Support')
+      :process.platform==='win32'?process.env.APPDATA:process.env.XDG_CONFIG_HOME||path.join(os.homedir(),'.config');
+    const file=process.env.STARCANVAS_AUTOMATION_FILE || process.env.WANJUAN_AUTOMATION_FILE ||
+      (base && path.join(base,'wanjuan-ai-canvas-desktop-test','starcanvas-automation.json'));
+    if(!file || !path.isAbsolute(file)) throw Error('请选择本机桌面端导出的配置');
+    print({mcpServers:{starcanvas:{type:'stdio',command:process.execPath,
+      args:[fileURLToPath(new URL('./starcanvas-mcp.mjs',import.meta.url))],
+      env:{STARCANVAS_AUTOMATION_FILE:file,...(process.versions.electron?{ELECTRON_RUN_AS_NODE:"1"}:{})}}}});
+  }
+  else if (command === 'doctor') {
+    const invalid=()=>{throw Object.assign(Error('请打开新版万卷画布并等待项目加载完成'),{code:'DESKTOP_NOT_READY'});};
+    const status=await starcanvasRequest('GET','/v1/status');
+    if(status.ok!==true || status.ready!==true) invalid();
+    const handle=await projectRequest('list');
+    const id=handle.request?.id, receipt=handle.receipt;
+    if(!id||!receipt) invalid();
+    let projects;
+    for(let i=0;i<25;i++){
+      const {request}=await starcanvasRequest('GET','/v1/operations/'+encodeURIComponent(id),undefined,{operationReceipt:receipt});
+      if(request?.id!==id) invalid();
+      if(request.status==='completed'){projects=request.result?.projects;break;}
+      if(['failed','cancelled','outcome_unknown','awaiting_confirmation'].includes(request.status)) invalid();
+      await new Promise(resolve=>setTimeout(resolve,140));
+    }
+    if(!Array.isArray(projects)) invalid();
+    print({ok:true,ready:true,projectsReadable:true,active:projects.some(p=>p.active===true)});
   }
   else if (command === "status") print(await starcanvasRequest("GET", "/v1/status"));
   else if (command === "models") print(await starcanvasRequest("GET", "/v1/models"));

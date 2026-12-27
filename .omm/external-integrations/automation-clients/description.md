@@ -31,3 +31,13 @@ names, local checkpoint capture, listing and copy restoration. All require
 single-action desktop approval, including list requests. Library handles are
 window-local weak references. Neither raw storage keys nor file URLs are
 returned. Application library actions are owned by the renderer dispatcher.
+
+Settings > Basic exposes a trusted agent-connection IPC with four fixed actions:
+copy a same-profile stdio configuration, probe status plus completed project
+listing, or save a Doubao Work skill / WorkBuddy connector ZIP after a native
+save dialog. The renderer cannot choose executables, environment or requests.
+The profile path is local-only. No credential file content is included.
+The app uses its own Electron runtime in Node mode. The standalone skill can
+also use an authorized local Node host. CLI connect prints a configuration and
+doctor checks readiness and project readability without returning receipts.
+No remote listener, automatic registration or new operation grants are added.

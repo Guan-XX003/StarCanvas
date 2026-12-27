@@ -119,6 +119,7 @@
     "test:local-data-cleanup": "node scripts/test-local-data-cleanup.cjs",
     "test:version": "node scripts/test-version-consistency.cjs",
     "test:windows-uninstall-data": "node scripts/test-windows-uninstall-data-policy.cjs",
+    "test:automation:connect": "node --test scripts/test-agent-connection.cjs",
     "test:automation:app": "node scripts/test-automation-app.cjs --dev",
     "test:automation:package": "node scripts/test-automation-app.cjs --packaged",
     "test:automation:client": "node scripts/test-automation-client.mjs",

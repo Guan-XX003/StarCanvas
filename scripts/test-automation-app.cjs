@@ -157,6 +157,26 @@ async function inspectMcp() {
     const listing = await waitProjectRequest(runCli(['project','list']),'completed');
     const current = listing.result.projects.find(p=>p.active);
     assert.ok(current);
+    const connectors = require('../electron/main/agent-connection.cjs');
+    const options = {executable:command,cliRoot,userData:userDataPath};
+    const checked = await connectors.probeConnection(options);
+    assert.deepEqual(checked,{ok:true,toolCount:32,active:true});
+    const healthy = {ok:true,ready:true,projectsReadable:true,active:true};
+    assert.deepEqual(runCli(['doctor']),healthy);
+    const kitFolder = path.join(tempRoot,'技能 测试');
+    const archivePath = path.join(tempRoot,'starcanvas.zip');
+    fs.writeFileSync(archivePath,connectors.agentKit('doubao',options));
+    await require('unzipper').Open.file(archivePath).then(zip=>zip.extract({path:kitFolder}));
+    const script = path.join(kitFolder,'scripts','run.mjs');
+    const doctor = spawnSync(process.execPath,[script,'doctor'],{
+      cwd:kitFolder,encoding:'utf8',timeout:15000,env:{...process.env,STARCANVAS_AUTOMATION_FILE:path.join(tempRoot,'absent')}});
+    assert.equal(doctor.status,0,doctor.stderr);
+    assert.deepEqual(JSON.parse(doctor.stdout),healthy);
+    assert.equal(fs.realpathSync(runCli(['connect']).mcpServers.starcanvas.args[0]),fs.realpathSync(mcpPath));
+    const workKit=await require('unzipper').Open.buffer(connectors.agentKit('workbuddy',options));
+    const savedConfig=JSON.parse(await workKit.files.find(f=>f.path==='mcp.json').buffer());
+    assert.deepEqual(savedConfig,connectors.connectionFor(options));
+    console.log('PASS local desktop MCP, project readback, isolated Doubao skill CLI');
     const pending = runCli(['project','create','--project',current.id,'--name','Offline QA','--request-id','qa-app-project-create-0001']);
     await waitProjectRequest(pending,'awaiting_confirmation');
     runCli(['operation','cancel',pending.request.id,'--receipt',pending.receipt]);
