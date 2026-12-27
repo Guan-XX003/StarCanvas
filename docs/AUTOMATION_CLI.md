@@ -44,13 +44,14 @@ node bin/starcanvas.mjs project open --project NEW_ID --target CURRENT_ID --requ
 
 ## 开发分支预览 · 编辑画布
 
-这一版共 23 个 MCP 工具。以下 6 个快捷工具与 CLI 共用参数。请配合同分支桌面版使用。
+这一版共 24 个 MCP 工具。以下 7 个快捷工具与 CLI 共用参数。请配合同分支桌面版使用。
 CLI 形式为 `node bin/starcanvas.mjs canvas 动作 --json '-'`，从标准输入读取一个 JSON 对象。
 也可以把 `-` 换成完整 JSON 字符串。建议用标准输入传私人文案，避免写入命令历史。
 
 | MCP 工具 | CLI 动作 | 除当前 projectId 外的参数 |
 | --- | --- | --- |
 | `starcanvas_canvas_read` | read | 可选 scope，默认 selected，全部结构用 structure。includeContent 默认 false，分享文字需另行确认 |
+| `starcanvas_canvas_place` | place | ticketId、position、references（仅一个已导入的 referenceId）、idempotencyKey，需确认 |
 | `starcanvas_canvas_preview` | preview | ticketId、operations、idempotencyKey |
 | `starcanvas_canvas_apply` | apply | planId、idempotencyKey，需确认 |
 | `starcanvas_canvas_preflight` | preflight | planId、idempotencyKey，仅做本地检查 |
@@ -98,10 +99,28 @@ CLI 形式为 `node bin/starcanvas.mjs canvas 动作 --json '-'`，从标准输�
 ```
 
 每批 1 至 60 步。断线仅限范围内唯一、原本存在的连线，繁忙节点和歧义连线会被拒绝。
-`reference` 用已有图片或视频结果创建引用，例如
+`reference` 用画布已有图片、视频或音频结果创建引用，例如
 `{"op":"reference","key":"ref","source":"RESULT_NODE","position":{"x":0,"y":1700}}`。
-模型与参数以读取返回的 capabilities 为准。此处支持文本、图片生成、普通视频草稿和已有结果引用。
-即梦生成另用 `starcanvas_generate_tianji_video`。音频、音乐和即梦节点暂不在此批量编辑范围内。
+模型与参数以读取返回的 capabilities 为准。可创建 `text`、`image`、`video`、`seedance`、`audio`、`music` 六种草稿。
+Seedance 系列走即梦节点，Muse 等走普通视频。旧的天玑专用工具保留兼容，新编排不切换真人模式。
+配音仅支持已绑定的兼容语音合成通道，音乐仅支持 Suno 新建歌曲。检查通过后仍须逐节点确认生成。
+
+### 把导入的素材放到画布
+
+1. 经 `starcanvas_import_media` 申请导入一份图片、视频或音频，查询回执，取得临时 `referenceId`。
+2. 用 `starcanvas_canvas_read` 读取当前项目，取得 `ticketId`。向 `starcanvas_canvas_place` 提交下列结构，替换示例值。
+3. App 确认后查询回执，读取 `createdNodeIds[0]`，可用 `planId` 申请撤销。放置要求同时具有 `media.input` 和 `canvas.edit`。放置不触发模型上传。
+4. 改动后重新读取 `structure`，用素材节点 ID 作为 `connect` 的 source 预览新方案。生成前再次检查模型支持的素材类型。
+
+```json
+{
+  "projectId":"CURRENT_ID",
+  "idempotencyKey":"PLACE_REQUEST_UUID",
+  "ticketId":"READ_TICKET_ID",
+  "position":{"x":50,"y":100},
+  "references":["reference-11111111-2222-4333-8444-555555555555"]
+}
+```
 
 ## 1.5.0：独立桌面助手与匹配 CLI / MCP
 
@@ -604,7 +623,8 @@ MCP Server 的 stdout 只输出 JSON-RPC 消息；工具错误作为 MCP 结果�
 不返回远程、blob/data 或本地文件路径。结果文件须通过上述独立导出审批；
 生成素材输入须经过上述范围授权，不能凭路径/URL 字符串自行读取。
 
-当前尚未覆盖：文本生成、音频/TTS/音乐、通义专用节点、天玑人像组创建/认证管理、
+方案支持普通 Seedance、兼容 TTS 配音和 Suno 新建歌曲。
+当前尚未覆盖文本生成、音频转写、音色克隆、歌曲续写与翻唱、通义专用节点、天玑人像组创建/认证管理、
 任意节点或任意设置修改、项目导入导出、媒体编辑和账号操作。
 已接通的节点/连线修改限于上述结构化计划与支持范围，不能执行任意 Electron IPC。
 
@@ -622,7 +642,7 @@ MCP Server 的 stdout 只输出 JSON-RPC 消息；工具错误作为 MCP 结果�
 
 `operation submit` / `starcanvas_submit_operation` 新增 `canvas.plan.generate`，
 arguments 只接受 `planId`、`nodeId`，并须提供该方案的 `projectId` 和新的
-`idempotencyKey`。只能使用同一调用方已经执行的方案及其影响范围内的图片/视频
+`idempotencyKey`。只能使用同一调用方已经执行的方案及其影响范围内的图片、普通视频、即梦、配音或音乐
 生成节点；不能传提示词、路径、URL、模型或确认标志来绕过画布预览。
 
 App 会重新显示当前有效提示词、参数和精确素材节点，并单独确认发送内容及本次
@@ -631,4 +651,4 @@ App 会重新显示当前有效提示词、参数和精确素材节点，并单�
 不代表上游受理、生成完成或结果已经保存。用返回的 nodeId 查询原任务；观察失败
 不能自动换 idempotencyKey 重发。同一键只查询/重放原请求身份。
 
-此功能需要 1.4.9 App 与匹配工具包；旧便携客户端不具备该能力。
+本节新增的节点和素材放置需要同一开发分支的 App 与工具包。先检查工具列表和当前项目能力。

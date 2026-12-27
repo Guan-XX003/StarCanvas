@@ -11,7 +11,7 @@ function fixture(){
  let nodes=[],edges=[],menuCalls=0,generationCalls=0;
  const generate=()=>{generationCalls++;assert.fail('paid generation must not run');};
  const deps={nodesRef:{current:nodes},projectIdRef:{current:'QA_ONLY'},projectId:'QA_ONLY',setNodes:update=>{nodes=typeof update==='function'?update(nodes):update;deps.nodesRef.current=nodes;},setEdges:update=>{edges=typeof update==='function'?update(edges):update;},setMenuPosition:()=>menuCalls++,
-  generateImage:generate,generateText:generate,generateVideo:generate,stopGeneration:()=>{},textModel:'text-fixture',drawingModel:'image-fixed\nimage-flex',videoModel:'video-fixture',imageCompatResolutions:'512x512 1024x1024',videoDurations:'5 10',videoResolutions:'720x1280 1280x720',videoAspectRatios:'9:16 16:9',
+  generateImage:generate,generateText:generate,generateVideo:generate,stopGeneration:()=>{},seedanceModel:'cc-sd2-mini-480,muse',seedanceDurations:'5 8',seedanceRatios:'16:9 9:16',seedanceResolutions:'480p 720p',audioModel:'tts-1,whisper-1,suno_music',textModel:'text-fixture',drawingModel:'image-fixed\nimage-flex',videoModel:'video-fixture',imageCompatResolutions:'512x512 1024x1024',videoDurations:'5 10',videoResolutions:'720x1280 1280x720',videoAspectRatios:'9:16 16:9',
   apiConfigs:[{id:'qa-api',url:'https://DO_NOT_CALL.invalid',key:'PRIVATE_SYNTHETIC_KEY'}],
   imageModelApiBindings:{'image-fixed':'qa-api','image-flex':'qa-api'},imageModelProtocolBindings:{'image-fixed':'image-protocol'},
   videoModelApiBindings:{'video-fixture':'qa-api'},videoModelProtocolBindings:{'video-fixture':'video-protocol'},modelProtocolRegistry:{
@@ -21,7 +21,7 @@ function fixture(){
  const factory=use_createNodeAt(deps);
  const controller=createCanvasPlanController({id:(()=>{let i=0;return()=>`runtime-fixture-${++i}`;})(),read:()=>({projectId:'QA_ONLY',instanceId:'QA_MOUNT',ready:true,nodes,edges}),
   prepareNode:(type,position,data)=>initializeCanvasPlanNode(factory.prepareNodeAt(type,position,data)),
-  capabilities:()=>Object.fromEntries(['textNode','promptNode','videoNode'].map(type=>[type,canvasNodePlanCapability(factory.prepareNodeAt(type,{x:0,y:0},{__nodeId:'probe'}))])),
+  capabilities:()=>Object.fromEntries(['textNode','promptNode','videoNode','seedanceNode','audioNode','musicNode'].map(type=>[type,canvasNodePlanCapability(factory.prepareNodeAt(type,{x:0,y:0},{__nodeId:'probe'}))])),
   commit:(before,after)=>{assert.deepEqual(nodes,before.nodes);deps.setNodes(after.nodes);deps.setEdges(after.edges);},
  });
  return {deps,factory,controller,get nodes(){return nodes;},get edges(){return edges;},get menuCalls(){return menuCalls;},get generationCalls(){return generationCalls;}};
@@ -77,4 +77,34 @@ test('focus accounts for expanded editors and reserves a visible right/left floa
  const right=canvasPlanFocusViewport(nodes,area,{left:850,right:1260,top:20,bottom:800});assert(right.x>=24);assert(right.x+1900*right.zoom<850);
  const left=canvasPlanFocusViewport(nodes,area,{left:20,right:440,top:20,bottom:800});assert(left.x>440);assert(left.x+1900*left.zoom<=1280);assert.deepEqual(nodes,before);
  assert.equal(canvasPlanFocusViewport([{...nodes[0],parentId:'group'}],area),null);
+});
+test('real factory, assistant wire and references preserve the three media editors without disclosing source URLs',async()=>{
+ const {canvasPlanningRequestFromCapture}=await import('../electron/shared/canvas-planning-protocol.mjs');
+ const f=fixture(),read=f.controller.capture();
+ assert.deepEqual(read.capabilities.audioNode.models,['tts-1']);
+ assert.deepEqual(read.capabilities.seedanceNode.models,['cc-sd2-mini-480']);
+ const add=(kind,fields)=>({op:'create',kind,key:kind,position:{x:100,y:100},fields});
+ for(const bad of [add('audio',{selectedModel:'whisper-1'}),add('audio',{voice:'https://qa.invalid'}),add('music',{instrumental:'1'}),add('seedance',{selectedModel:'muse'}),add('seedance',{selectedSeconds:'2'}),add('seedance',{seedanceMode:'tianji'})]){
+  assert.throws(()=>f.controller.preview(read.ticketId,{version:1,operations:[bad]}),{code:'PLAN_PARAMETER_UNAVAILABLE'});
+ }
+ const p=f.controller.preview(read.ticketId,{version:1,operations:[
+  add('audio',{selectedModel:'tts-1',prompt:'QA private',instructions:'QA private',voice:'alloy',responseFormat:'mp3',speed:'1.25'}),
+  add('music',{selectedModel:'chirp-v4',title:'QA private',instrumental:'true',customMode:'false'}),
+  add('seedance',{selectedModel:'cc-sd2-mini-480',size:'9:16',selectedResolution:'480p',selectedSeconds:'8'}),
+ ]});
+ f.controller.execute(p.planId);assert.equal(f.nodes[2].data.seedanceMode,'official');
+ assert.equal(f.nodes[0].data.audioMode,'tts');assert.equal(f.nodes[1].data.instrumental,true);
+ Object.assign(f.nodes[1].data,{audioUrl:'file:///PRIVATE_track.mp3',text:'file:///PRIVATE_track.mp3',projectAssetBindings:{audioUrl:{assetId:'fixture'}}});
+ const wire=canvasPlanningRequestFromCapture(f.controller.capture({scope:'structure'}));
+ assert.doesNotMatch(JSON.stringify(wire),/private|file:|https:/i);
+ assert.equal(wire.nodes[1].hasAudio,true);assert.equal(wire.nodes[1].parameters.instrumental,'true');
+ const content=f.controller.capture({scope:'structure',includeContent:true});
+ assert.doesNotMatch(JSON.stringify(canvasPlanningRequestFromCapture(content)),/file:|PRIVATE_SYNTHETIC/);
+ const ref=f.controller.preview(content.ticketId,{version:1,operations:[
+  {op:'reference',source:f.nodes[1].id,key:'ref',position:{x:0,y:900}},{op:'connect',source:'ref',target:f.nodes[2].id},
+ ]});
+ f.controller.execute(ref.planId);assert.equal(f.nodes[3].data.audioUrl,f.nodes[1].data.audioUrl);
+ assert.deepEqual(f.nodes[3].data.projectAssetBindings,{audioUrl:{assetId:'fixture'}});
+ assert.throws(()=>f.controller.validateGenerationTarget(ref.planId,f.nodes[3].id),{code:'PLAN_NODE_UNSUPPORTED'});
+ f.controller.undo(ref.planId);assert.equal(f.nodes.length,3);assert.equal(f.generationCalls,0);
 });

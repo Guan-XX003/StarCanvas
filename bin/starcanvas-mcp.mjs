@@ -29,8 +29,8 @@ const tools = [
 ];
 
 const operationTool=tools.find(tool=>tool.name==='starcanvas_submit_operation');operationTool.inputSchema.properties.operation.enum.push('media.export','media.import','media.reference.release');
-operationTool.inputSchema.properties.operation.enum.push('canvas.plan.generate');
-operationTool.inputSchema.properties.arguments.description+='；canvas.plan.generate: planId,nodeId，仅可生成已执行方案中的图片/视频节点，需在 App 单独确认素材发送与费用。';
+operationTool.inputSchema.properties.operation.enum.push('canvas.plan.generate','canvas.media.place');
+operationTool.inputSchema.properties.arguments.description+='；canvas.plan.generate: planId,nodeId，仅可生成已执行方案中的图片、视频、即梦、配音或音乐节点，需在 App 单独确认素材发送与费用。canvas.media.place: ticketId,position,references（仅一份已批准的 referenceId），放置前须确认。';
 operationTool.inputSchema.properties.arguments.description+=' tasks.list/get 可显式 includeDiagnostics=true，仅返回固定错误类别和 HTTP 状态；普通读取不含诊断。未知进度为 null，矛盾状态为 unknown，缺失数据或歧义编号会明确报错。读取不轮询上游或下载素材。media.export: {id}，需 projectId 和 App 单次确认，完成后才提供该结果的本地文件位置。';
 tools.push({name:'starcanvas_export_task',description:'提交单条已完成任务结果的导出申请。返回 request/receipt；App 确认前不下载、不提供源地址或文件位置。审批完成后查询同一操作取得本地媒体文件；这不会重新生成。',inputSchema:{type:'object',required:['id'],properties:{id:{type:'string'},projectId:{type:'string'},idempotencyKey:{type:'string',minLength:16,maxLength:160}},additionalProperties:false}});
 operationTool.inputSchema.properties.arguments.description+=' media.import: {type:image|video|audio,source:绝对路径或公开HTTP(S)地址}，需项目与单次确认，只返回临时参考编号。media.reference.release: {referenceId}，撤销该编号，不删除媒体文件。';

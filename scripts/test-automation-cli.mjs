@@ -96,6 +96,16 @@ try {
     assert.deepEqual(requests.at(-1).body.arguments,expected);
   }
   assert.notEqual((await runCli(['project','create','--name','only'],env)).status,0);
+  const placement={ticketId:'QA_TICKET',references:['reference-11111111-2222-4333-8444-555555555555'],position:{x:100,y:200}};
+  const placeArgs={projectId:'QA_PROJECT',idempotencyKey:'qa-canvas-place-00001',...placement};
+  const place=await runCli(['canvas','place','--json',JSON.stringify(placeArgs)],env);
+  assert.equal(place.status,0,place.stderr);
+  assert.deepEqual(requests.at(-1).body,{operation:'canvas.media.place',projectId:'QA_PROJECT',idempotencyKey:placeArgs.idempotencyKey,arguments:placement});
+  const countBeforeInvalid=requests.length;
+  for(const references of [[],['file:///x'],['reference-'+'a'.repeat(36)]]){
+    assert.notEqual((await runCli(['canvas','place','--json',JSON.stringify({...placeArgs,references})],env)).status,0);
+  }
+  assert.equal(requests.length,countBeforeInvalid);
   const canvasArgs = {projectId:'QA_PROJECT',planId:'QA_PLAN',idempotencyKey:'qa-canvas-generate-0001',nodeId:'image1'};
   const generation = await runCli(['canvas','generate','--json',JSON.stringify(canvasArgs)],env);
   assert.equal(generation.status,0,generation.stderr);

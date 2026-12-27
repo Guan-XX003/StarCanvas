@@ -7,6 +7,8 @@ test('canonical and legacy operations share application-owned permission classes
  }
  for(const name of ['generation.image','canvas.plan.apply','data.delete','configuration.write','media.export'])assert.throws(()=>p.assertApplicationOperationPermission(name,['read']),{code:'OPERATION_PERMISSION_REQUIRED'});
  assert.throws(()=>p.assertApplicationOperationPermission('generation.image',['generation.paid']),{code:'OPERATION_PERMISSION_REQUIRED',permission:'canvas.edit'});
+ for(const allowed of [['canvas.edit'],['media.input'],['read']])assert.throws(()=>p.assertApplicationOperationPermission('canvas.media.place',allowed),{code:'OPERATION_PERMISSION_REQUIRED'});
+ p.assertApplicationOperationPermission('canvas.media.place',['canvas.edit','media.input']);
  for(const authority of [undefined,'read',['*'],['admin']])assert.throws(()=>p.assertApplicationOperationPermission('app.status',authority),{code:'OPERATION_INVALID_AUTHORITY'});
  for(const name of ['__proto__','constructor','exec','runShell'])assert.throws(()=>p.applicationOperation(name),{code:'OPERATION_UNSUPPORTED'});
 });

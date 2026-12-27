@@ -26,6 +26,7 @@ import { useApplicationOperations } from "../hooks/useApplicationOperations";
 import { ApplicationOperationApprovals } from "../components/application-operation-approvals";
 import {describeApplicationGeneration,assertApplicationGenerationTarget,assertApplicationTaskCancellationTarget,prepareApplicationGenerationReferences} from "../lib/application-generation";
 import {createApplicationGenerationExecution} from "../lib/application-generation-execution";
+import {sendCanvasSound} from "../lib/canvas-sound-generation";
 import {prepareCanvasPlanGeneration} from "../lib/canvas-plan-generation";
 import {applicationOperationTaskStatus} from "../../../electron/shared/application-operation-policy.mjs";
 import {applicationTaskRecordSnapshot,findApplicationTask,sharedApplicationTaskJobs,beginApplicationTaskSubmission} from "../lib/application-task-records";
@@ -1685,6 +1686,34 @@ function WanJuanAppCanvas({
         submission.update({...(taskId?{id:taskId}:{}),status:node?.data?.manuallyStopped?"cancelled":taskId?"pending":"unknown"});
       }).catch(error => {submission.update({status:started?"unknown":"failed",errorMsg:"Submission outcome requires checking"});reject(error);});
     });
+    const runCanvasSound=async (nodeId,args,execution)=>{
+      const projectId=projectIdRef.current,controller=new AbortController(),id="sound-"+execution.submissionId;
+      const live=()=>projectIdRef.current===projectId&&abortControllersRef.current.get(nodeId)===controller&&!controller.signal.aborted;
+      const write=patch=>{if(live())setNodes(nodes=>projectIdRef.current===projectId&&!controller.signal.aborted?nodes.map(n=>n.id===nodeId?{...n,data:{...n.data,...patch}}:n):nodes);};
+      const finish=patch=>updateTaskList(items=>items.map(t=>t.id===id&&t.projectId===projectId?{...t,...patch}:t));
+      if(abortControllersRef.current.has(nodeId))throw Error("PLAN_NODE_BUSY");
+      abortControllersRef.current.set(nodeId,controller);
+      let started=false;
+      try{
+        // Start tracking only once the authority fence actually dispatches.
+        const pending=sendCanvasSound(args,execution,controller.signal);
+        await execution.waitForSubmission(pending);started=true;
+        updateTaskList(items=>[...items,{id,nodeId,projectId,clientSubmissionId:execution.submissionId,type:"audio",customOutputType:"audio",modelName:args.model,createdAt:Date.now(),status:"running",progress:0}]);
+        write({loading:true,taskId:id,errorMessage:undefined});
+        const result=await pending;
+        if(!live()){finish({status:"stopped"});return;}
+        write({...result,loading:false,progress:100});
+        finish({status:"succeeded",progress:100,resultUrl:result.audioUrl});
+        getNodes().find(n=>n.id===nodeId)?.data.addTransitResource?.(result.audioUrl,"audio",result.audioName);
+      }catch{
+        if(!started)throw Error("OPERATION_NOT_SUBMITTED");
+        if(live())write({loading:false,errorMessage:"音频提交或结果读取失败，请核对服务商记录。"});
+        finish({status:live()?"failed":"stopped"});
+        throw Error("OPERATION_OUTCOME_UNKNOWN");
+      }finally{
+        if(abortControllersRef.current.get(nodeId)===controller)abortControllersRef.current.delete(nodeId);
+      }
+    };
     const waitForCanvasState = async ({ nodeId, sourceNodeIds = [] } = {}) => {
       const expectedSourceIds = new Set(sourceNodeIds.filter(Boolean));
       const deadline = Date.now() + 3e3;
@@ -1721,7 +1750,7 @@ function WanJuanAppCanvas({
       return {ok:true,accepted:true,nodeId};
     };
     const describeConfiguredGeneration=async (kind,args,referenceMedia=[],probeOverride=null,canvasReferenceTypes=[])=>{
-      const image=kind==="image",tianji=kind==="tianji",list=WanJuanParseModelList(image?drawingModel:tianji?tianjiSeedanceModel:videoModel||"");
+      const image=kind==="image",tianji=kind==="tianji",list=WanJuanParseModelList(image?drawingModel:tianji?tianjiSeedanceModel:probeOverride?.type==="seedanceNode"?seedanceModel:videoModel||"");
       if(tianji){const stored=await wanjuanTianjiStorageGet(['tianjiSeedanceConfig','tianjiSeedanceGroups']),config=wanjuanNormalizeTianjiSeedanceConfig(stored.tianjiSeedanceConfig||{}),models=WanJuanParseModelList(config.models),groups=stored.tianjiSeedanceGroups||{};
         return {...describeApplicationGeneration(kind,args,{referenceMedia,models,preferredModel:models[0],apiConfigs:[],url:config.baseUrl,key:config.token,resolutions:config.resolutions,durations:config.durations,ratios:config.ratios,generateAudio:config.generateAudio,watermark:config.watermark,portraitGroups:groups}),privateBinding:JSON.stringify(args.portraitAssetIds?.length?{config,groups}:config),privateProviderBinding:JSON.stringify(config)};}
       return describeApplicationGeneration(kind,args,{referenceMedia,canvasReferenceTypes,models:list,preferredModel:WanJuanGetPreferredModel(list,""),apiConfigs,
@@ -1740,7 +1769,8 @@ function WanJuanAppCanvas({
         getNodes,getEdges,prepareNode:nodeFactory.prepareNodeAt,waitForCanvasState,
         commit:(before,after)=>commitCanvasPlanBatch({setNodes,setEdges},before,after),
         describe:(kind,args,node,types)=>describeConfiguredGeneration(kind,args,[],node,types),
-        run:(nodeId,kind,args,guard,execution)=>runAutomationGeneration(nodeId,kind==="image"?"image":"video",()=>kind==="image"?
+        run:(nodeId,kind,args,guard,execution)=>runAutomationGeneration(nodeId,kind==="music"?"audio":kind,()=>kind==="audio"||kind==="music"?
+          runCanvasSound(nodeId,args,execution):kind==="image"?
           automationGenerateImageRef.current(nodeId,args.prompt,args.size,args.model,undefined,execution):
           automationGenerateVideoRef.current(nodeId,args.prompt,args.resolution,args.model,args.duration,undefined,args.aspectRatio,execution),guard,execution),
       }),
@@ -1773,7 +1803,7 @@ function WanJuanAppCanvas({
     };
     globalThis.__wanjuanAutomation = automation;
     return () => { if (globalThis.__wanjuanAutomation === automation) delete globalThis.__wanjuanAutomation; };
-  }, [drawingModel, videoModel, textModel, GlobalTasks, generateImage, generateVideo, getNodes, getEdges, setNodes, setEdges, stopGeneration, nodeFactory.prepareNodeAt, apiConfigs, imageModelApiBindings, videoModelApiBindings, imageModelProtocolBindings, videoModelProtocolBindings, modelProtocolRegistry, propImageApiUrl, propImageApiKey, videoApiUrl, videoApiKey, tianjiSeedanceModel, seedanceResolutions, seedanceDurations, seedanceRatios]);
+  }, [seedanceModel, updateTaskList, drawingModel, videoModel, textModel, GlobalTasks, generateImage, generateVideo, getNodes, getEdges, setNodes, setEdges, stopGeneration, nodeFactory.prepareNodeAt, apiConfigs, imageModelApiBindings, videoModelApiBindings, imageModelProtocolBindings, videoModelProtocolBindings, modelProtocolRegistry, propImageApiUrl, propImageApiKey, videoApiUrl, videoApiKey, tianjiSeedanceModel, seedanceResolutions, seedanceDurations, seedanceRatios]);
 		  let onDeleteEdge = useCallback(
 	    (event, edge) => {
 	      (event.stopPropagation(), setEdges((edges2) => edges2.filter((edge2) => edge2.id !== edge.id)));

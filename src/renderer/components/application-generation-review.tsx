@@ -1,3 +1,4 @@
+import {assistantCanvasFieldLabel} from '../lib/assistant-canvas-copy';
 import {useState} from 'react';
 import {applicationOperationCopy,applicationPortraitReviewCopy} from '../lib/application-operation-copy';
 import {assistantGenerationCopy} from '../lib/assistant-generation-copy';
@@ -12,7 +13,7 @@ export function ApplicationGenerationReview({review,language,disabled,onApprove,
   {canvas&&<p className="wj-assistant-hint">{review.resultBranch?g.branch:g.reuse} <code>{review.canvasNodeId}</code></p>}
   <p>{c.model}: <code>{review.model}</code></p>
   <details open={canvas}><summary>{c.prompt}</summary><textarea aria-label={c.prompt} readOnly value={review.prompt}/></details>
-  <p className="wj-assistant-hint">{c.parameters}</p><dl>{Object.entries(review.parameters||{}).map(([k,v])=><div key={k}><dt>{c[k]||k}</dt><dd>{String(v)}</dd></div>)}</dl>
+  <p className="wj-assistant-hint">{c.parameters}</p><dl>{Object.entries(review.parameters||{}).map(([k,v])=><div key={k}><dt>{c[k]||assistantCanvasFieldLabel(k,language)}</dt><dd>{String(v)}</dd></div>)}</dl>
   {!!review.canvasReferences?.length&&<><p className="wj-assistant-hint">{g.references}</p><ul>{review.canvasReferences.map((m:any,index:number)=><li key={index}>{g[m.type]||m.type} · <code>{m.nodeId}</code></li>)}</ul></>}
   {review.sourceTextCount>0&&<p className="wj-assistant-hint">{g.sourceText}: {review.sourceTextCount}</p>}
   {!!review.references?.length&&<><p className="wj-assistant-hint">{c.referenceNote}</p><dl>{review.references.map((m:any)=><div key={m.referenceId}><dt>{c['import'+m.type]} · <code>{m.referenceId}</code></dt><dd>{m.mime} · {m.size} B · SHA {m.sha256.slice(0,12)}</dd></div>)}</dl></>}

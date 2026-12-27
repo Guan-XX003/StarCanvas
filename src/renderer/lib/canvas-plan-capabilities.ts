@@ -1,6 +1,7 @@
 /** Derive plan choices from the same configured lists/protocol contract as the
  * canvas controls. Only model IDs and parameter options leave this module.
  */
+import {initializeSound,soundCapability} from './canvas-media-fields';
 import {isSeedanceVideo} from "./video-model-routing";
 import { WanJuanParseModelList } from './model-id';
 import { parseSeedanceList } from './model-binding';
@@ -15,11 +16,12 @@ export const CANVAS_VIDEO_SIZE_PRESETS=[{label:'16:9',value:'1280x720'},{label:'
 const strings=(value:any)=>Array.isArray(value)?value.map(String):[];
 export function canvasNodePlanCapability(node:PlanNode):CanvasPlanCapabilities[string] {
  const d=node.data||{},type=node.type;
- const models=WanJuanParseModelList(type==='textNode'?d.textModel:type==='promptNode'?d.drawingModel:type==='videoNode'?d.videoModel:'');
+ if(type==='audioNode'||type==='musicNode')return soundCapability(node);
+ const models=WanJuanParseModelList(type==='seedanceNode'?d.seedanceModel||d.videoModel:type==='textNode'?d.textModel:type==='promptNode'?d.drawingModel:type==='videoNode'?d.videoModel:'');
  if(models.length>200)throw Object.assign(new Error('PLAN_MODEL_LIMIT'),{code:'PLAN_MODEL_LIMIT'});
  const modelParameters:Record<string,Record<string,string[]>>=Object.create(null);
  for(const model of models) {
-  if(type==='videoNode'&&isSeedanceVideo(model))continue;
+  if(type==='videoNode'&&isSeedanceVideo(model)||type==='seedanceNode'&&!isSeedanceVideo(model))continue;
   if(type==='textNode'){modelParameters[model]={};continue;}
   const category=type==='promptNode'?'image':'video';
   const contract=resolveMediaModelContract({category,model,apiConfigs:d.apiConfigs,apiBindings:category==='image'?d.imageModelApiBindings:d.videoModelApiBindings,
@@ -31,6 +33,12 @@ export function canvasNodePlanCapability(node:PlanNode):CanvasPlanCapabilities[s
    const fixed=String(protocol.parameterAdapter?.fixedImageSize||'');
    modelParameters[model]={imageSizeMode:fixed?['quality']:['quality','resolution'],imageSize:fixed?[fixed]:['1K','2K','4K'],
     aspectRatio:CANVAS_IMAGE_RATIOS.slice(),imageResolution:(d.imageCompatResolutions?parseSeedanceList(d.imageCompatResolutions):CANVAS_IMAGE_RESOLUTIONS).filter(v=>/^\d{2,5}x\d{2,5}$/i.test(v))};
+  } else if(type==='seedanceNode') {
+   const opts=protocol.parameterOptions||{},exact=protocol.parameterAdapter?.resolutionValueMode==='dimension';
+   const sizes=opts.sizes?.length?strings(opts.sizes):exact?CANVAS_VIDEO_SIZE_PRESETS.map(o=>o.value):
+    opts.aspectRatios?.length?strings(opts.aspectRatios):parseSeedanceList(d.videoResolutions||d.seedanceRatios||'16:9 9:16 1:1');
+   modelParameters[model]={size:sizes,selectedSeconds:opts.durations?.length?strings(opts.durations):parseSeedanceList(d.videoDurations||'10 15')};
+   if(!exact)modelParameters[model].selectedResolution=opts.qualities?.length?strings(opts.qualities):parseSeedanceList(d.seedanceResolutions||'720p 1080p');
   } else if(type==='videoNode') {
    const inferred=wanjuanResolveVideoParameterMode(protocol);
    modelParameters[model]={
@@ -47,10 +55,13 @@ export function canvasNodePlanCapability(node:PlanNode):CanvasPlanCapabilities[s
  return {models:usable,parameters:modelParameters[current]||{},modelParameters};
 }
 export function initializeCanvasPlanNode(node:PlanNode) {
+ if(node.type==='audioNode'||node.type==='musicNode')return initializeSound(node);
  const cap=canvasNodePlanCapability(node),data={...node.data};
  if(!data.selectedModel&&cap.models.length)data.selectedModel=cap.models[0];
  if(data.selectedModel){data.wanjuanModelManual=true;data.wanjuanModelAuto=false;}
  const parameters=cap.modelParameters&&Object.hasOwn(cap.modelParameters,data.selectedModel)?cap.modelParameters[data.selectedModel]:cap.parameters;
  for(const [key,values]of Object.entries(parameters))if(data[key]===undefined&&values.length)data[key]=values[0];
+ if(node.type==='seedanceNode'){data.seedanceNode=true;data.seedanceMode='official';}
+ if(node.type==='seedanceNode'&&data.selectedModel)Object.assign(data,{seedanceSelectedModel:data.selectedModel,seedanceModelManual:true});
  return {...node,data};
 }

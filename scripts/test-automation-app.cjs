@@ -116,7 +116,7 @@ async function inspectMcp() {
   if (!exit) { mcp.kill("SIGTERM"); throw new Error("MCP shutdown unconfirmed"); }
   assert.equal(exit.code,0);
   assert.equal(replies.get(1)?.result?.serverInfo?.name, "starcanvas");
-  assert.equal(replies.get(2)?.result?.tools?.length, 23);
+  assert.equal(replies.get(2)?.result?.tools?.length, 24);
   for (const name of ["starcanvas_submit_operation", "starcanvas_get_operation", "starcanvas_cancel_operation", "starcanvas_import_media", "starcanvas_export_task"]) assert(replies.get(2).result.tools.some(tool => tool.name === name));
   assert.equal(replies.get(2)?.result?.tools?.every((tool) => tool.name.startsWith("starcanvas_")), true);
 }
@@ -169,10 +169,19 @@ async function inspectMcp() {
     const operations = [
       {op:'create',key:'brief',kind:'text',position:{x:0,y:0},fields:{text:'QA still life'}},
       {op:'create',key:'still',kind:'image',position:{x:950,y:0},fields:{prompt:'QA mug'}},
+      {op:'create',key:'clip',kind:'seedance',position:{x:2000,y:0},fields:{prompt:'QA motion'}},
+      {op:'create',key:'voice',kind:'audio',position:{x:950,y:950},fields:{voice:'alloy',speed:'1.25'}},
+      {op:'create',key:'score',kind:'music',position:{x:0,y:950},fields:{instrumental:'true',title:'QA'}},
       {op:'connect',source:'brief',target:'still'},
+      {op:'connect',source:'still',target:'clip'},
+      {op:'connect',source:'brief',target:'voice'},
+      {op:'connect',source:'brief',target:'score'},
     ];
     const preview = (await waitProjectRequest(canvas('preview',{ticketId:snapshot.ticketId,operations}),'completed')).result;
-    assert.equal(preview.counts.connected,1);
+    assert.equal(preview.counts.connected,4);
+    assert.equal(preview.counts.created,5);
+    assert.equal(preview.effectiveNodes.find(n=>n.type==='musicNode').parameters.instrumental,'true');
+    assert.equal(preview.effectiveNodes.find(n=>n.type==='audioNode').parameters.speed,'1.25');
     assert.ok(preview.nodeIdsByKey.still);
     await waitProjectRequest(canvas('preflight',{planId:preview.planId}),'completed');
     const apply = canvas('apply',{planId:preview.planId});

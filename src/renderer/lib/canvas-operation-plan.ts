@@ -2,8 +2,9 @@
  * No fetch, arbitrary file/URL input, generation, credentials or persistence here.
  * The application owns read tickets, confirmation and the normal canvas commit.
  */
+import {editorFields,planModel,planParameters} from './canvas-media-fields';
 import { wanjuanStripRuntimeNodeData } from './node-runtime-contract';
-import { CANVAS_PLANNING_NEW_BOUNDS } from '../../../electron/shared/canvas-planning-protocol.mjs';
+import { canvasPlanningBounds } from '../../../electron/shared/canvas-planning-protocol.mjs';
 import {canvasNodeTaskBusy,inspectCanvasGenerationPreflight,type CanvasApiPresence} from './canvas-generation-preflight';
 
 export type PlanNode = {id:string;type?:string;position:{x:number;y:number};data:any;[key:string]:any};
@@ -12,17 +13,18 @@ export type CanvasPlanState = {projectId:string;instanceId:string;ready:boolean;
 export type CanvasPlanCapabilities = Record<string, {models:string[];parameters:Record<string,string[]>;modelParameters?:Record<string,Record<string,string[]>>}>;
 export type CanvasConfigurationSummary=Record<'image'|'video',{modelCount:number;configuration:CanvasApiPresence}>;
 export type CanvasPlanOperation =
- | {op:'create';key:string;kind:'text'|'image'|'video';position:{x:number;y:number};fields:Record<string,string>}
+ | {op:'create';key:string;kind:'text'|'image'|'video'|'seedance'|'audio'|'music';position:{x:number;y:number};fields:Record<string,string>}
  | {op:'reference';key:string;source:string;position:{x:number;y:number}}
  | {op:'update';node:string;fields:Record<string,string>}
  | {op:'connect';source:string;target:string}
  | {op:'disconnect';source:string;target:string}
  | {op:'move';node:string;position:{x:number;y:number}};
 export type CanvasPlanProposal = {version:1;operations:CanvasPlanOperation[]};
-export const CANVAS_PLAN_TYPES = {text:'textNode',image:'promptNode',video:'videoNode'} as const;
-const supportedTypes = new Set(['textNode','promptNode','videoNode','imageNode']);
+export const CANVAS_PLAN_TYPES = {text:'textNode',image:'promptNode',video:'videoNode',seedance:'seedanceNode',audio:'audioNode',music:'musicNode'} as const;
+const supportedTypes = new Set<string>([...Object.values(CANVAS_PLAN_TYPES),'imageNode']);
 const textFields:Record<string,string[]> = {
  textNode:['label','prompt','text'], promptNode:['label','prompt'], videoNode:['label','prompt'], imageNode:['label'],
+ seedanceNode:['label','prompt'],audioNode:['label','prompt','voice','instructions'],musicNode:['label','prompt','tags','title'],
 };
 export class CanvasPlanError extends Error {
  constructor(public code:string) {super(code);this.name='CanvasPlanError';}
@@ -54,7 +56,7 @@ export function parseCanvasPlan(input:unknown):CanvasPlanProposal {
   if (!isRecord(o)) return fail('PLAN_INVALID');
   if (o.op==='create') {
    exact(o,['op','key','kind','position','fields']);
-   if (!Object.hasOwn(CANVAS_PLAN_TYPES,o.kind)) fail('PLAN_NODE_UNSUPPORTED');
+   if (typeof o.kind!=='string'||!Object.hasOwn(CANVAS_PLAN_TYPES,o.kind)) fail('PLAN_NODE_UNSUPPORTED');
    return {op:o.op,key:token(o.key),kind:o.kind,position:position(o.position),fields:fields(o.fields)};
   }
   if (o.op==='reference') {exact(o,['op','key','source','position']);return {op:o.op,key:token(o.key),source:token(o.source),position:position(o.position)};}
@@ -96,7 +98,11 @@ export function canvasPlanStateSignature(state:CanvasPlanState) {
 const busy=canvasNodeTaskBusy;
 function checkFields(node:PlanNode,patch:Record<string,string>,capabilities:CanvasPlanCapabilities) {
  const cap=capabilities[`node:${node.id}`]||capabilities[node.type||''];
- const model=patch.selectedModel??node.data?.selectedModel??cap?.models[0];
+ if(node.data.planAudioReference||node.type==='musicNode'&&node.data.sunoAction&&node.data.sunoAction!=='generate')fail('PLAN_NODE_UNSUPPORTED');
+ if(node.type==='audioNode'&&node.data.audioMode!=='tts'&&node.data.mode!=='ttsSpeech')fail('PLAN_NODE_UNSUPPORTED');
+ if(node.type==='seedanceNode'&&node.data.seedanceMode==='tianji'||node.data.relaySelection&&patch.selectedModel)fail('PLAN_NODE_UNSUPPORTED');
+ if(patch.voice!==undefined&&!/^[A-Za-z0-9_.-]{1,80}$/.test(patch.voice))fail('PLAN_PARAMETER_UNAVAILABLE');
+ const model=patch.selectedModel??planModel(node)??cap?.models[0];
  const parameters=cap?.modelParameters&&Object.hasOwn(cap.modelParameters,model)?cap.modelParameters[model]:cap?.parameters||{};
  for (const [key,value] of Object.entries(patch)) {
   if (textFields[node.type||'']?.includes(key)) continue;
@@ -104,17 +110,19 @@ function checkFields(node:PlanNode,patch:Record<string,string>,capabilities:Canv
   if (Object.hasOwn(parameters,key)&&Array.isArray(parameters[key])&&parameters[key].includes(value)) continue;
   fail('PLAN_PARAMETER_UNAVAILABLE');
  }
- const f={...node.data,...patch};
- if (Object.hasOwn(patch,'selectedModel')) {f.wanjuanModelManual=true;f.wanjuanModelAuto=false;}
+ const f=editorFields(node,patch);
   // A model change must not silently carry a now-invalid size/duration into
   // its request builder. The proposal must include a valid replacement.
   if(Object.hasOwn(patch,'selectedModel'))for(const [key,values]of Object.entries(parameters))if(typeof f[key]==='string'&&f[key]&&!values.includes(f[key]))fail('PLAN_PARAMETER_UNAVAILABLE');
  return {...node,data:f};
 }
-/** Connections match the existing request builders. No audio/custom/tool nodes,
+/** Connections match the existing request builders. No custom/tool nodes,
  * fabricated media references, custom handles, cycles or new paid operations.
  */
 function compatible(source:PlanNode,target:PlanNode) {
+ if(target.type==='audioNode')return source.type==='textNode'&&!target.data.planAudioReference&&target.data.audioMode==='tts';
+ if(target.type==='musicNode')return source.type==='textNode';
+ if(target.type==='seedanceNode')return ['textNode','imageNode','promptNode','videoNode','audioNode'].includes(source.type||'');
  if (!['textNode','promptNode','videoNode'].includes(target.type||'')) return false;
  if (target.type==='videoNode') return ['textNode','promptNode','imageNode','videoNode'].includes(source.type||'');
  return ['textNode','promptNode','imageNode'].includes(source.type||'');
@@ -188,17 +196,26 @@ export function createCanvasPlanController(adapter:CanvasPlanAdapter) {
   const scopedCapabilities=Object.fromEntries(Object.entries(c).filter(([key])=>Object.values(CANVAS_PLAN_TYPES).includes(key as any)||key.startsWith('node:')&&nodeIds.has(key.slice(5))));
   const output={ticketId:ticket.id,projectId:s.projectId,scope:options.scope||'selected',includeContent:options.includeContent===true,capabilities:structuredClone(scopedCapabilities),
    nodes:nodes.map(n=>({id:n.id,type:n.type,position:{...n.position},bounds:{
-    width:Math.max(Number(n.style?.width)||Number(n.measured?.width)||224,(n.type==='textNode'?CANVAS_PLANNING_NEW_BOUNDS.text:n.type==='promptNode'?CANVAS_PLANNING_NEW_BOUNDS.image:n.type==='videoNode'?CANVAS_PLANNING_NEW_BOUNDS.video:CANVAS_PLANNING_NEW_BOUNDS.reference).width),
-    height:Math.max(Number(n.style?.height)||Number(n.measured?.height)||224,(n.type==='textNode'?CANVAS_PLANNING_NEW_BOUNDS.text:n.type==='promptNode'?CANVAS_PLANNING_NEW_BOUNDS.image:n.type==='videoNode'?CANVAS_PLANNING_NEW_BOUNDS.video:CANVAS_PLANNING_NEW_BOUNDS.reference).height),
-   },busy:busy(n),hasImage:!!n.data?.imageUrl,hasVideo:!!n.data?.videoUrl,
+    width:Math.max(Number(n.style?.width)||Number(n.measured?.width)||224,(canvasPlanningBounds(n.type)).width),
+    height:Math.max(Number(n.style?.height)||Number(n.measured?.height)||224,(canvasPlanningBounds(n.type)).height),
+   },busy:busy(n),hasImage:!!n.data?.imageUrl,hasVideo:!!n.data?.videoUrl,...(n.data?.audioUrl?{hasAudio:true}:{}),
     taskStatus:busy(n)?'running':'idle',
-    parameters:Object.fromEntries(['selectedModel',...Object.keys((c[`node:${n.id}`]||c[n.type||''])?.parameters||{})].filter(k=>typeof n.data?.[k]==='string').map(k=>[k,n.data[k]])),
+    parameters:planParameters(n,Object.keys((c[`node:${n.id}`]||c[n.type||''])?.parameters||{})),
     ...(options.includeContent?{content:Object.fromEntries((textFields[n.type||'']||[]).filter(k=>typeof n.data?.[k]==='string').map(k=>[k,n.data[k].slice(0,16000)]))}:{})})),
    edges:s.edges.filter(e=>nodeIds.has(e.source)&&nodeIds.has(e.target)).map(e=>({source:e.source,target:e.target}))};
   if(new TextEncoder().encode(JSON.stringify(output)).byteLength>256*1024)fail('PLAN_SCOPE_TOO_LARGE');
   tickets.set(ticket.id,ticket);return output;
  }
- function preview(ticketId:string,input:unknown) {
+ function preview(ticketId:string,input:unknown) {return buildPreview(ticketId,input);}
+ // This narrow adapter is called by the main media broker's finalizer only.
+ // The public plan parser has no source URL or path field.
+ function previewMedia(ticketId:string,at:any,ref:any){
+  const type={image:'imageNode',audio:'audioNode',video:'videoNode'}[ref.type];
+  if(!type||!ref.source?.startsWith('file:///'))fail('PLAN_REFERENCE_UNAVAILABLE');
+  const source:PlanNode={id:ref.referenceId,type,position:at,data:{[ref.type+'Url']:ref.source}};
+  return buildPreview(ticketId,{version:1,operations:[{op:'reference',key:'media',source:source.id,position:at}]},source);
+ }
+ function buildPreview(ticketId:string,input:unknown,media?:PlanNode) {
   prune();const ticket=tickets.get(ticketId);if(!ticket)fail('PLAN_EXPIRED');
   const before:CanvasPlanState=copyValue(current(ticket!)),proposal=parseCanvasPlan(input),cap=caps(),id=uid();
   const nodes=before.nodes.slice(),edges=before.edges.slice(),aliases=new Map<string,string>();
@@ -216,11 +233,19 @@ export function createCanvasPlanController(adapter:CanvasPlanAdapter) {
     if(aliases.has(op.key)||nodes.some(n=>n.id===op.key))fail('PLAN_DUPLICATE_ID');
     const nodeId=`assistant-plan-${id}-${created+references}`;
     let type:string,data:Record<string,any>={__nodeId:nodeId};
-    if(op.op==='create') {type=CANVAS_PLAN_TYPES[op.kind];data={...data,...op.fields};created++;}
+    if(op.op==='create') {
+     type=CANVAS_PLAN_TYPES[op.kind];
+     // Only validated fields can enter the factory. Audio has its own editor model keys.
+     if(op.kind==='audio')data.audioMode='tts';
+     if(op.fields.selectedModel)data.selectedModel=op.fields.selectedModel;
+     created++;
+    }
     else {
-     const source=existing(op.source),field=source.data?.videoUrl?'videoUrl':'imageUrl';
-     if(!['imageNode','promptNode','videoNode'].includes(source.type||'')||typeof source.data?.[field]!=='string'||!source.data[field])fail('PLAN_REFERENCE_UNAVAILABLE');
-     type=field==='videoUrl'?'videoNode':'imageNode';data[field]=source.data[field];data.mediaKind=field==='videoUrl'?'video':'image';
+     const source=media??existing(op.source),sound=['musicNode','audioNode'].includes(source.type||'');
+     const field=sound?'audioUrl':source.data?.videoUrl?'videoUrl':'imageUrl';
+     if(!['imageNode','promptNode','videoNode','seedanceNode','audioNode','musicNode'].includes(source.type||'')||typeof source.data?.[field]!=='string'||!source.data[field])fail('PLAN_REFERENCE_UNAVAILABLE');
+     type=sound?'audioNode':field==='videoUrl'?'videoNode':'imageNode';data[field]=source.data[field];data.mediaKind=field.slice(0,-3);
+     if(sound)Object.assign(data,{audioMode:'tts',planAudioReference:true});
      if(source.data.projectAssetBindings?.[field])data.projectAssetBindings={[field]:structuredClone(source.data.projectAssetBindings[field])};
      references++;
     }
@@ -248,6 +273,7 @@ export function createCanvasPlanController(adapter:CanvasPlanAdapter) {
     // useSafeEffect11 derives animation from the target's loading flag.
     // Busy targets were rejected above: initialize false now so that its normal
     // first effect is not mistaken for a later user edit by the undo fence.
+    if(target.type==='audioNode'&&edges.some(e=>e.target===target.id))fail('PLAN_CONNECTION_UNSUPPORTED');
     edges.push({id:`assistant-plan-edge-${id}-${connected}`,source:source.id,target:target.id,type:'custom',animated:false});connected++;
     if(cyclic(edges))fail('PLAN_CONNECTION_CYCLE');
    }
@@ -255,7 +281,7 @@ export function createCanvasPlanController(adapter:CanvasPlanAdapter) {
   const after={...before,nodes,edges};
   const affectedNodeIds=[...new Set(proposal.operations.flatMap(op=>op.op==='create'||op.op==='reference'?[resolve(op.key)]:(op.op==='connect'||op.op==='disconnect')?[resolve(op.source),resolve(op.target)]:[resolve(op.node)]))];
   const plan:Prepared={id,ticket:ticket!,proposal,affectedNodeIds,signature:canvasPlanStateSignature(after),before,after,status:'preview'};plans.set(id,plan);
-  const effectiveNodes=after.nodes.filter(n=>!before.nodes.some(b=>b.id===n.id)).map(n=>({id:n.id,type:n.type,parameters:Object.fromEntries(['selectedModel',...Object.keys(cap[n.type||'']?.modelParameters?.[n.data?.selectedModel]||cap[n.type||'']?.parameters||{})].filter(k=>typeof n.data?.[k]==='string').map(k=>[k,n.data[k]]))}));
+  const effectiveNodes=after.nodes.filter(n=>!before.nodes.some(b=>b.id===n.id)).map(n=>({id:n.id,type:n.type,parameters:planParameters(n,Object.keys(cap[n.type||'']?.modelParameters?.[planModel(n)]||cap[n.type||'']?.parameters||{}))}));
   return {planId:id,projectId:before.projectId,status:'preview' as const,counts:{created,updated,connected,moved,references,...(disconnected?{disconnected}:{})},nodeIdsByKey:Object.fromEntries(aliases),proposal:structuredClone(proposal),effectiveNodes,
    generationPreflight:inspectCanvasGenerationPreflight(after,affectedNodeIds,cap,adapter.apiPresence,'proposal'),expiresAt:ticket!.expires};
  }
@@ -313,9 +339,9 @@ export function createCanvasPlanController(adapter:CanvasPlanAdapter) {
   if(p.status!=='applied')fail('PLAN_NOT_APPLIED');
   const live=state();if(live.projectId!==p.before.projectId||live.instanceId!==p.before.instanceId)fail('PLAN_STALE');
   if(!p.affectedNodeIds.includes(nodeId))fail('PLAN_NODE_OUT_OF_SCOPE');
-  const node=live.nodes.find(n=>n.id===nodeId);if(!node||!['promptNode','videoNode'].includes(node.type||''))fail('PLAN_NODE_UNSUPPORTED');
+  const node=live.nodes.find(n=>n.id===nodeId);if(!node||node.data.planAudioReference||!['promptNode','videoNode','seedanceNode','audioNode','musicNode'].includes(node.type||''))fail('PLAN_NODE_UNSUPPORTED');
   return true;
  }
  function configurationSummary(){state();const value=adapter.configurationSummary?.();if(!value)fail('PLAN_STATE_UNAVAILABLE');return structuredClone(value);}
- return {capture,preview,execute,undo,observe,discard,discardPreview,preflight,validateRead,validateEnvironment,validateGenerationTarget,configurationSummary};
+ return {capture,preview,previewMedia,execute,undo,observe,discard,discardPreview,preflight,validateRead,validateEnvironment,validateGenerationTarget,configurationSummary};
 }

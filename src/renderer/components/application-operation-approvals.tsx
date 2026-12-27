@@ -59,6 +59,11 @@ export function ApplicationOperationApprovals({projectId,projects,language,onVie
     {waiting&&r.review?.kind==='tasks.cancel'&&<><p className="wj-assistant-hint">{c.stopNote}</p><code>{r.review.task?.id}</code><button type="button" className="wj-assistant-secondary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.stop}</button></>}
     {waiting&&r.review?.kind==='media.export'&&<><p>{c.exportNote}</p><p>{c.exportTask}: <code>{r.review.task?.id}</code> · {r.review.task?.type}</p><p className="wj-assistant-hint">{c.exportDestination}</p><button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.exportApprove}</button></>}
     {r.operation==='media.export'&&r.status==='completed'&&<p className="wj-assistant-hint">{c.exported}: <code>{r.result?.localPath}</code></p>}
+    {waiting&&r.review?.kind==='canvas.media.place'&&<div className="wj-assistant-generation-review">
+     <p>{c.placeMedia} · {c['import'+r.review.media.type]} · ({r.review.position.x}, {r.review.position.y})</p>
+     <p><code>{r.review.media.referenceId}</code> · {r.review.media.mime} · {r.review.media.size} B · SHA {r.review.media.sha256.slice(0,12)}</p>
+     <button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.approve}</button>
+    </div>}
     {waiting&&r.review?.kind==='media.import'&&<div className="wj-assistant-generation-review">
      <p>{c.importNote}</p><p>{c.importType}: {c['import'+r.review.type]}</p>
      <textarea aria-label={c.importSource} readOnly value={r.review.sourceLabel}/>
@@ -83,7 +88,7 @@ export function ApplicationOperationApprovals({projectId,projects,language,onVie
     {r.operation==='tasks.cancel'&&r.status==='completed'&&<p className="wj-assistant-hint">{c.stopNote}</p>}
     <div className="wj-assistant-operation-actions">
      {waiting&&<button type="button" className="wj-assistant-secondary" disabled={!!busy} onClick={()=>void action(r,'Reject')}>{c.reject}</button>}
-     {r.projectId===projectId&&<button type="button" className="wj-assistant-text-button" onClick={()=>{onView();if(r.status==='completed'&&r.operation==='canvas.plan.apply')onApplied(r.projectId,r.result?.affectedNodeIds||[]);else if(r.status==='completed'&&(r.operation.startsWith('generation.')||r.operation==='canvas.plan.generate')&&r.result?.nodeId)onApplied(r.projectId,[r.result.nodeId]);}}>{c.view}</button>}
+     {r.projectId===projectId&&<button type="button" className="wj-assistant-text-button" onClick={()=>{onView();if(r.status==='completed'&&['canvas.plan.apply','canvas.media.place'].includes(r.operation))onApplied(r.projectId,r.result?.affectedNodeIds||[]);else if(r.status==='completed'&&(r.operation.startsWith('generation.')||r.operation==='canvas.plan.generate')&&r.result?.nodeId)onApplied(r.projectId,[r.result.nodeId]);}}>{c.view}</button>}
      {!pending.has(r.status)&&<button type="button" className="wj-assistant-text-button" disabled={!!busy} onClick={()=>void action(r,'Dismiss')}>{c.dismiss}</button>}
     </div>
     {r.code&&<p role="status" className="wj-assistant-hint">{r.status==='outcome_unknown'?c.outcome_unknown:c.error} <code>{r.code}</code></p>}

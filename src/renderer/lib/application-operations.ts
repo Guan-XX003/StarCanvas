@@ -54,6 +54,13 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
    r.localActions=getLocalActions();if(!r.localActions)fail('OPERATION_CONFIGURATION_REQUIRED');
    if(projectId&&getProjectId()!==projectId)fail('PLAN_STALE');
    r.localPlan=r.localActions.prepare(operation,a);review=r.localPlan.review;
+  }else if(operation==='canvas.media.place'){
+   const ticket=resource(tickets,a.ticketId,actor,projectId);
+   r.api=canvas(projectId,ticket.api);r.api.validateRead(a.ticketId);
+   if(typeof mediaExecutionKey!=='string'||!/^[a-f0-9]{64}$/.test(mediaExecutionKey))fail('OPERATION_MEDIA_SCOPE_REQUIRED');
+   r.referenceMedia=applicationReferenceMetadata(a.references,referenceMedia);r.mediaExecutionKey=mediaExecutionKey;
+   if(r.referenceMedia[0].expiresAt<=now())fail('OPERATION_EXPIRED');
+   review={kind:operation,media:r.referenceMedia[0],position:a.position};
   }else if(operation==='canvas.plan.generate'){
    const p=resource(plans,a.planId,actor,projectId);r.api=canvas(projectId,p.api);r.api.validateGenerationTarget(a.planId,a.nodeId);
    const api=getAutomation();if(typeof api?.prepareCanvasGeneration!=='function')fail('PLAN_CANVAS_NOT_READY');
@@ -133,7 +140,17 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
   // Main, not the model/transport, supplies the private verified local sources.
   const refs=applicationReferenceMetadata(r.request.arguments.references,referenceMedia,true);
   for(let i=0;i<refs.length;i++){const {source,...metadata}=refs[i];if(JSON.stringify(metadata)!==JSON.stringify(r.referenceMedia![i])||metadata.expiresAt<=now())fail('OPERATION_MEDIA_INVALID');}
-  referenceCommits.delete(requestId);return executeGeneration(r,refs);
+  referenceCommits.delete(requestId);
+  if(r.request.operation==='canvas.media.place'){
+   const {projectId,arguments:a}=r.request,api=canvas(projectId,r.api);
+   ownerScope(r.actor,r.request,r.selectionVersion);
+   resource(tickets,a.ticketId,r.actor,projectId);api.validateRead(a.ticketId);
+   const preview=api.previewMedia(a.ticketId,a.position,refs[0]);
+   const result=api.execute(preview.planId);
+   plans.set(preview.planId,{actor:r.actor,projectId,api,expiresAt:preview.expiresAt,value:{preview,ticketId:a.ticketId,applied:true}});
+   return result;
+  }
+  return executeGeneration(r,refs);
  }
  async function commit({requestId,nonce}:{requestId:string;nonce:string}){
   const r=reservations.get(requestId);if(!r||closed||now()>=r.expiresAt)fail('OPERATION_EXPIRED');
@@ -157,6 +174,10 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
     return {accepted:true,nodeId:result.nodeId,sourceNodeId:a.nodeId,resultBranch:result.resultBranch===true,projectId,generationStarted:true,generationCompleted:false,
      ...(validGenerationSubmissionId(result.submissionId)?{taskReference:{version:1,projectId,nodeId:result.nodeId,submissionId:result.submissionId}}:{})};
    }finally{api.discard(r.ticketId!);}
+  }
+  if(operation==='canvas.media.place'){
+   resource(tickets,a.ticketId,r.actor,projectId);canvas(projectId,r.api).validateRead(a.ticketId);
+   referenceCommits.set(requestId,r);return {referencesReady:true};
   }
   if(operation==='media.import'||operation==='media.reference.release'){if(operation==='media.import'&&getProjectId()!==projectId)fail('PLAN_STALE');return {ready:true};}
   if(r.exportPlan){const guard=()=>{if(closed||getTaskExporter()!==r.taskExporter||getProjectId()!==projectId)fail('PLAN_STALE');ownerScope(r.actor,r.request,r.selectionVersion);};return r.exportPlan.commit(guard);}

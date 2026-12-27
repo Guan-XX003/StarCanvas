@@ -8,13 +8,13 @@ export {APPLICATION_PERMISSIONS} from '../../bin/application-operation-protocol.
  */
 const definitions={
  'app.status':'read','models.list':'read','tasks.list':'read','tasks.get':'read','projects.list':'read','projects.create':'projects.manage','projects.open':'projects.manage','canvas.read':'read','canvas.read.release':'read','canvas.plan.release':'read','canvas.plan.preview':'read','canvas.generation.preflight':'read',
- 'tasks.cancel':'canvas.edit','canvas.plan.apply':'canvas.edit','canvas.plan.undo':'canvas.edit',
+ 'tasks.cancel':'canvas.edit','canvas.media.place':'canvas.edit','canvas.plan.apply':'canvas.edit','canvas.plan.undo':'canvas.edit',
  'app.preferences.read':'read','app.preferences.set':'preferences.edit','app.navigate':'app.navigate',
  'generation.image':'generation.paid','generation.video':'generation.paid','generation.tianji':'generation.paid','canvas.plan.generate':'generation.paid',
  'data.delete':'data.delete','configuration.read':'configuration.sensitive','configuration.write':'configuration.sensitive','media.export':'media.export','media.import':'media.input','media.reference.release':'read',
 };
 const legacy=Object.freeze({status:'app.status',models:'models.list',tasks:'tasks.list',task:'tasks.get',cancel:'tasks.cancel',generateImage:'generation.image',generateVideo:'generation.video',generateTianjiVideo:'generation.tianji',materializeTestResult:'media.export'});
-export const APPLICATION_OPERATIONS=Object.freeze(Object.fromEntries(Object.entries(definitions).map(([id,permission])=>[id,Object.freeze({id,permission,permissions:Object.freeze(id==='canvas.plan.generate'?['generation.paid','canvas.edit','media.input']:permission==='generation.paid'?['generation.paid','canvas.edit']:[permission])})])));
+export const APPLICATION_OPERATIONS=Object.freeze(Object.fromEntries(Object.entries(definitions).map(([id,permission])=>[id,Object.freeze({id,permission,permissions:Object.freeze(id==='canvas.media.place'?['canvas.edit','media.input']:id==='canvas.plan.generate'?['generation.paid','canvas.edit','media.input']:permission==='generation.paid'?['generation.paid','canvas.edit']:[permission])})])));
 export class ApplicationOperationError extends Error {
  constructor(code,permission=''){super(code);this.code=code;this.permission=permission;this.statusCode=code==='OPERATION_PERMISSION_REQUIRED'?403:400;}
 }
