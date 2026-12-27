@@ -1,6 +1,6 @@
 // Dependency-free public protocol constants, shared by the App, renderer and
 // standalone CLI/MCP package. No transport, storage or authority is initialized.
-export const APPLICATION_PERMISSIONS=Object.freeze(['read','canvas.edit','generation.paid','data.delete','configuration.sensitive','media.export','media.input','preferences.edit','app.navigate','projects.manage']);
+export const APPLICATION_PERMISSIONS=Object.freeze(['read','canvas.edit','generation.paid','data.delete','configuration.sensitive','media.export','media.input','preferences.edit','app.navigate','projects.manage','library.manage']);
 export const APPLICATION_OPERATION_RESULT_CODES=Object.freeze([
  'OPERATION_NOT_SUBMITTED','OPERATION_MEDIA_NOT_READY','OPERATION_MEDIA_INVALID','OPERATION_MEDIA_TOO_LARGE','OPERATION_MEDIA_READ_FAILED','OPERATION_MEDIA_UNSUPPORTED',
  'OPERATION_MEDIA_SCOPE_REQUIRED','OPERATION_MODEL_UNAVAILABLE','OPERATION_CONFIGURATION_REQUIRED','OPERATION_PARAMETER_UNAVAILABLE','OPERATION_TASK_CHANGED','OPERATION_IDEMPOTENCY_REQUIRED','OPERATION_STATE_CHANGED','OPERATION_NAVIGATION_REFUSED','OPERATION_TASKS_UNAVAILABLE','OPERATION_TASK_AMBIGUOUS',

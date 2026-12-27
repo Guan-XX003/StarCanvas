@@ -1,6 +1,6 @@
 Local Node.js CLI and stdio MCP clients. They discover a running WanJuan desktop instance from a protected per-launch credential file, skip stale processes or ports, and call a bearer-authenticated HTTP service bound only to 127.0.0.1. The boundary exposes task status, model names, image/video submission, query, wait, and cancel; it does not expose API keys or arbitrary Electron IPC. Project discovery returns IDs and active state only. Creating or opening a project requires a current project binding, an idempotency key and a one-shot projects.manage approval in the desktop app. Generation and export require separate approvals.
 
-The CLI canvas subcommands and nine starcanvas_canvas_* MCP tools use the same
+The CLI canvas subcommands and fifteen starcanvas_canvas_* MCP tools use the same
 portable schema and encoder in bin/starcanvas-canvas.mjs. Read, place, preview,
 apply, preflight, generate and undo use the existing operation service. A
 preview returns alias-to-node IDs. Disconnect requires one original edge and
@@ -25,3 +25,9 @@ task submission ID, project, node and result readiness before advancing.
 Only a recorded failure permits a revision-bound, newly approved retry.
 Expired, invalidated, rejected and ambiguous runs never schedule more work.
 The volatile parent receipt and all steps share a ten-minute upper bound.
+
+Six additional commands request scoped resource metadata, favorites, display
+names, local checkpoint capture, listing and copy restoration. All require
+single-action desktop approval, including list requests. Library handles are
+window-local weak references. Neither raw storage keys nor file URLs are
+returned. Application library actions are owned by the renderer dispatcher.

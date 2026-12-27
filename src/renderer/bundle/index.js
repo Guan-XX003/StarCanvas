@@ -1829,6 +1829,10 @@ function WanJuanAppCanvas({
 			    const controller = {
 			      projectId,
 			      plans: canvasPlans,
+                  checkpoint() {
+                    if (assistantLoadedProjectRef.current !== projectId || projectIdRef.current !== projectId || !shouldFitViewRef.current) return null;
+                    return {nodes:nodesRef.current,edges:edgesRef.current,save:saveCanvasState};
+                  },
 			      ownsDiagnosisNode(nodeId) {
 			        return projectIdRef.current===projectId&&nodesRef.current.some(node=>node.id===nodeId);
 			      },
@@ -3165,6 +3169,9 @@ Suno 音乐生成`,
   useEffect(()=>{publishRelayVerification(assistantTasksAvailable?globalTasks:[]);},[assistantTasksAvailable,globalTasks]);
   useApplicationOperations({projectId:activeProjectId,projects,canvasRef:assistantCanvasControllerRef,taskRecords:assistantTasksAvailable?globalTasks:null,localActions:{
     projectState:()=>({
+      db:localforageModule.default,resources:transitResources,
+      publishResources:(rows)=>setTransitResources(rows),
+      publishCopy:(copy)=>setProjects(rows=>rows.some(p=>p.id===copy.id)?rows:[...rows,copy]),
       ready:isReady && projectHydratedRef.current && isPluginEnv,
       storage:globalThis.chrome?.storage?.local,
       activate(id, created) {

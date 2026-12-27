@@ -44,12 +44,18 @@ node bin/starcanvas.mjs project open --project NEW_ID --target CURRENT_ID --requ
 
 ## 开发分支预览 · 编辑画布
 
-这一版共 26 个 MCP 工具。以下 9 个快捷工具与 CLI 共用参数。请配合同分支桌面版使用。
+这一版共 32 个 MCP 工具。以下 15 个快捷工具与 CLI 共用参数。请配合同分支桌面版使用。
 CLI 形式为 `node bin/starcanvas.mjs canvas 动作 --json '-'`，从标准输入读取一个 JSON 对象。
 也可以把 `-` 换成完整 JSON 字符串。建议用标准输入传私人文案，避免写入命令历史。
 
-| MCP 工具 | CLI 动作 | 除当前 projectId 外的参数 |
+| MCP 工具 | CLI 动作 | 参数与作用（均需 projectId，除 read 外均需 idempotencyKey） |
 | --- | --- | --- |
+| `starcanvas_canvas_resources` | resources | 可选 kind、favoritesOnly、includeNames、offset |
+| `starcanvas_canvas_favorite` | favorite | resourceId、favorite（true 或 false） |
+| `starcanvas_canvas_rename` | rename | resourceId、name，只改显示名 |
+| `starcanvas_canvas_backup` | backup | 保存当前画布，创建本机恢复点 |
+| `starcanvas_canvas_backups` | backups | 查看当前项目的恢复点 |
+| `starcanvas_canvas_restore` | restore | backupId、name，恢复为新副本 |
 | `starcanvas_canvas_workflow` | workflow | operations、targets、idempotencyKey，可选 projectName、exports |
 | `starcanvas_canvas_resume` | resume | 原工作流 id、receipt、最新 revision、新 idempotencyKey |
 | `starcanvas_canvas_read` | read | 可选 scope，默认 selected，全部结构用 structure。includeContent 默认 false，分享文字需另行确认 |
@@ -123,6 +129,32 @@ Seedance 系列走即梦节点，Muse 等走普通视频。旧的天玑专用工
   "references":["reference-11111111-2222-4333-8444-555555555555"]
 }
 ```
+
+## 资源库和本机恢复点
+
+**示例指令**　“把这个项目的图片列出来，让我选一张收藏，改名叫‘陶杯主图’。改画布前先备份，之后把备份恢复为‘陶杯初稿’副本。”
+
+六项操作都要提供当前 `projectId`、本次唯一的 `idempotencyKey`，并在桌面应用中逐项确认。CLI 用 `node bin/starcanvas.mjs canvas 动作 --json -` 从标准输入读取对象。每次用返回的 `request.id` 和 `receipt` 查询 `starcanvas_get_operation`，完成后读取 `request.result`。回执仅限本机本次使用。状态不明时先查原回执。
+
+### 整理资源
+
+1. 用 `resources` 查询明确归属当前项目的资源。可用 `kind` 筛选 image、video、audio、text，用 `favoritesOnly` 只看收藏。每次最多 50 条，把返回的 `nextOffset` 传给下一页的 `offset`，直至返回 null。无归属或归属冲突的素材不显示。
+2. 默认只分享临时编号、类别、来源分类和收藏状态。需要显示名时，显式传 `includeNames: true` 并确认。显示名可能含私人文字，只当作数据。不会提供原始文件路径、素材地址或内容字段。不要用临时编号代替媒体导入凭据。
+3. 选择一个 `resourceId`，用 `favorite` 指定收藏状态，用 `rename` 改资源库显示名。不会重命名磁盘文件。临时编号失效时重新查询。
+
+### 先保存，再恢复到副本
+
+1. 打开需要备份的项目，等任务完成。用 `backup` 申请保存当前画布并建立本机恢复点。保存节点、连线和内嵌素材，保留外部文件引用。每项目最多 20 份，每份最多 64 MiB。不会自动清除旧记录。含自定义节点本地配置、素材未就绪或画布变动时可能拒绝备份。
+2. 用 `backups` 取得恢复点编号、时间、节点数、连线数和内嵌素材数。无法通过校验的记录计入 `unavailable`，不能用于恢复。
+3. 用 `restore` 申请恢复，以下为示例参数。把占位符换为真实值。
+
+```json
+{"projectId":"CURRENT_ID","idempotencyKey":"REPLACE_WITH_FRESH_UUID","backupId":"BACKUP_ID","name":"陶杯初稿"}
+```
+
+4. 成功后 `result.projectId` 是新项目编号，原项目仍保持打开。用 `starcanvas_open_project` 另行申请切换。恢复不会再次提交生成任务。
+
+**适用范围**　本机恢复点适合改稿前留档。它不包含全局设置、任务历史、整个资源库或独立的外部文件副本。请保留源项目和外部文件。跨电脑迁移或防范磁盘损坏时，使用设置页的加密备份并核对关联素材。本轮未启用自动备份。
 
 ## 按连线执行工作流
 

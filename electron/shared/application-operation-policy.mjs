@@ -7,6 +7,8 @@ export {APPLICATION_PERMISSIONS} from '../../bin/application-operation-protocol.
  * Authority is supplied by the host, never copied from model/HTTP arguments.
  */
 const definitions={
+ 'projects.backup':'projects.manage','projects.backups':'projects.manage','projects.restore':'projects.manage',
+ 'library.list':'media.input','library.favorite':'library.manage','library.rename':'library.manage',
  'app.status':'read','models.list':'read','tasks.list':'read','tasks.get':'read','projects.list':'read','projects.create':'projects.manage','projects.open':'projects.manage','canvas.read':'read','canvas.read.release':'read','canvas.plan.release':'read','canvas.plan.preview':'read','canvas.generation.preflight':'read',
  'tasks.cancel':'canvas.edit','canvas.media.place':'canvas.edit','canvas.plan.apply':'canvas.edit','canvas.plan.undo':'canvas.edit',
  'app.preferences.read':'read','app.preferences.set':'preferences.edit','app.navigate':'app.navigate',

@@ -66,8 +66,19 @@ for(const [id,args] of [[23,flow],[24,{...flow,confirmed:true}],[25,{...flow,tar
  send({jsonrpc:'2.0',id,method:'tools/call',params:{name:'starcanvas_canvas_workflow',arguments:args}});
 }
 send({jsonrpc:'2.0',id:26,method:'tools/call',params:{name:'starcanvas_canvas_resume',arguments:{projectId:'default',idempotencyKey:'qa-resume-mcp-00001',id:'flow',revision:4,receipt:'a'.repeat(64)}}});
+const libraryCalls=[
+ ['resources',{kind:'video',favoritesOnly:true},'library.list'],
+ ['favorite',{resourceId:'resource-1',favorite:false},'library.favorite'],
+ ['rename',{resourceId:'resource-2',name:'花瓶'},'library.rename'],
+ ['backups',{},'projects.backups'],['backup',{},'projects.backup'],
+ ['restore',{name:'恢复副本',backupId:'backup-1'},'projects.restore'],
+];
+for(const [i,[action,params]] of libraryCalls.entries()){
+ send({jsonrpc:'2.0',id:27+i,method:'tools/call',params:{name:'starcanvas_canvas_'+action,arguments:{...scope,...params,idempotencyKey:'qa-asset-request-000'+i}}});
+}
+send({jsonrpc:'2.0',id:33,method:'tools/call',params:{name:'starcanvas_canvas_restore',arguments:{...scope,name:'copy',backupId:'id',overwrite:true}}});
 const deadline = Date.now() + 5000;
-while (replies.size < 26 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+while (replies.size < 33 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
 for(const id of [23,26])assert.equal(replies.get(id)?.result?.isError,false);
 for(const id of [24,25])assert.equal(replies.get(id)?.result?.isError,true);
 assert.equal(requests.filter(r=>r.body?.operation==='canvas.workflow.run').length,1);
@@ -83,7 +94,12 @@ assert.deepEqual(requests.filter(r=>r.body?.operation==='canvas.plan.generate'),
 }]);
 assert.equal(replies.get(16)?.result?.isError,true);
 const projectBodies=requests.map(r=>r.body).filter(b=>b?.operation?.startsWith('projects.'));
-assert.equal(projectBodies.length,3);
+assert.equal(projectBodies.length,6);
+for(const [i,[action,params,operation]] of libraryCalls.entries()){
+ assert.equal(replies.get(27+i)?.result?.isError,false,action);
+ assert.deepEqual(requests.filter(r=>r.body?.operation===operation).map(r=>r.body.arguments),[params]);
+}
+assert.equal(replies.get(33)?.result?.isError,true);
 assert.deepEqual(projectBodies.find(b=>b.operation==='projects.create'),{operation:'projects.create',...scope,arguments:{name:'样例'}});
 assert.deepEqual(projectBodies.find(b=>b.operation==='projects.open').arguments,{targetId:'proj-1'});
 assert.equal(replies.get(12)?.result?.isError,true);assert(!requests.some(r=>r.body?.prompt==='QA invalid reference'));
@@ -91,7 +107,7 @@ assert.equal(requests.find(r=>r.body?.prompt==='QA raw reference').body.mode,'re
 assert.equal(replies.get(1)?.result?.serverInfo?.name, "starcanvas");
 assert.equal(replies.get(1)?.result?.serverInfo?.version,fs.readFileSync(new URL('../bin/VERSION.txt',import.meta.url),'utf8').trim());
 assert.equal(replies.get(1)?.result?.protocolVersion,'2025-06-18');
-assert.equal(replies.get(2)?.result?.tools?.length, 26);
+assert.equal(replies.get(2)?.result?.tools?.length, 32);
 assert.deepEqual(requests.find(r=>r.path==='/v1/video/generate').body.references,[referenceId]);
 const referenceTianji=requests.find(r=>r.body?.prompt==='QA typed reference').body;assert.deepEqual(referenceTianji.references,[referenceId]);assert.equal(referenceTianji.mode,'reference-media');
 assert.deepEqual(requests.find(request=>request.path==='/v1/media/import').body,{source:'/isolated/reference.png',type:'image',projectId:'QA_PROJECT',idempotencyKey:'qa-mcp-import-0001'});

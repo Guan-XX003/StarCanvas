@@ -116,7 +116,7 @@ async function inspectMcp() {
   if (!exit) { mcp.kill("SIGTERM"); throw new Error("MCP shutdown unconfirmed"); }
   assert.equal(exit.code,0);
   assert.equal(replies.get(1)?.result?.serverInfo?.name, "starcanvas");
-  assert.equal(replies.get(2)?.result?.tools?.length, 26);
+  assert.equal(replies.get(2)?.result?.tools?.length, 32);
   for (const name of ["starcanvas_submit_operation", "starcanvas_get_operation", "starcanvas_cancel_operation", "starcanvas_import_media", "starcanvas_export_task"]) assert(replies.get(2).result.tools.some(tool => tool.name === name));
   assert.equal(replies.get(2)?.result?.tools?.every((tool) => tool.name.startsWith("starcanvas_")), true);
 }
@@ -166,6 +166,12 @@ async function inspectMcp() {
       projectId:current.id, ...args, ...(action==='read'?{}:{idempotencyKey:'qa-app-canvas-'+action+'-0001'}),
     })]);
     const snapshot = (await waitProjectRequest(canvas('read',{scope:'structure'}),'completed')).result;
+    for(const action of ['resources','backups','backup']){
+      const local=canvas(action);
+      await waitProjectRequest(local,'awaiting_confirmation');
+      runCli(['operation','cancel',local.request.id,'--receipt',local.receipt]);
+      await waitProjectRequest(local,'cancelled');
+    }
     const operations = [
       {op:'create',key:'brief',kind:'text',position:{x:0,y:0},fields:{text:'QA still life'}},
       {op:'create',key:'still',kind:'image',position:{x:950,y:0},fields:{prompt:'QA mug'}},

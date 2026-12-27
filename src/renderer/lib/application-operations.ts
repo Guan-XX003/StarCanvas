@@ -52,10 +52,10 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
   if(reservations.size+referenceCommits.size>=64||tickets.size>=64||plans.size>=32)fail('OPERATION_LIMIT');
   const request=parseApplicationOperationRequest(input),{operation,projectId,arguments:a}=request;
   const r:Reservation={actor,request,expiresAt,selectionVersion:ownerScope(actor,request,selectionVersion)};let review:any={kind:'metadata'};
-  if(operation.startsWith('app.preferences.')||operation==='app.navigate'||operation==='projects.create'||operation==='projects.open'){
+  if(operation.startsWith('app.preferences.')||operation==='app.navigate'||operation.startsWith('library.')||operation.startsWith('projects.')&&operation!=='projects.list'){
    r.localActions=getLocalActions();if(!r.localActions)fail('OPERATION_CONFIGURATION_REQUIRED');
    if(projectId&&getProjectId()!==projectId)fail('PLAN_STALE');
-   r.localPlan=r.localActions.prepare(operation,a);review=r.localPlan.review;
+   r.localPlan=await r.localActions.prepare(operation,a);review=r.localPlan.review;
   }else if(operation==='canvas.media.place'){
    const ticket=resource(tickets,a.ticketId,actor,projectId);
    r.api=canvas(projectId,ticket.api);r.api.validateRead(a.ticketId);

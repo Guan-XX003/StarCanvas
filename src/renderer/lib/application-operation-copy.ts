@@ -36,3 +36,18 @@ export function applicationPortraitReviewCopy(language:string){
  if(language==='zh-TW')return {ids:'已審核人像 ID',note:'批准後先查詢目前服務商已設定的人像群組，僅使用查詢時可用的 ID；找不到或核驗失敗會在生成前停止，不上傳預覽圖片。核驗成功不代表上游之後一定可用。'};
  return {ids:'已审核人像 ID',note:'批准后先查询当前服务商已配置的人像分组，仅使用查询时可用的 ID；找不到或核验失败会在生成前停止，不上传预览图片。核验成功不代表上游之后一定可用。'};
 }
+
+export function libraryReviewText(language:string,r:any){
+ const i=language==='zh-TW'?1:['en','en-US'].includes(language)?2:0;
+ switch(r?.kind){
+  case 'library.list':return (r.includeNames
+    ?['分享本页资源信息和显示名，名称可能包含私人内容','分享本頁資源資訊與顯示名稱，可能包含私人內容','Share metadata and display names, which may contain private text']
+    :['仅分享本页资源的临时编号、类别、来源和收藏状态','僅分享本頁資源的暫時編號、類別、來源與收藏狀態','Share only temporary IDs, media kinds, sources and favorite flags'])[i]+' · '+r.count;
+  case 'library.favorite':return (r.favorite?['加入收藏','加入收藏','Add to favorites']:['取消收藏','取消收藏','Remove from favorites'])[i];
+  case 'library.rename':return ['修改资源显示名，磁盘文件名不变','修改資源顯示名稱，磁碟檔名不變','Rename the library entry only. The file name stays unchanged.'][i];
+  case 'projects.backup':return ['保存当前画布并建立本机恢复点。外部文件仍需保留。节点数','儲存目前畫布並建立本機還原點。請保留外部檔案。節點數','Save this canvas and create a local checkpoint. Keep external files. Nodes'][i]+' · '+r.count;
+  case 'projects.backups':return ['分享本项目的恢复点编号、时间和数量信息','分享此專案的還原點編號、時間和數量資訊','Share local checkpoint IDs, dates and counts for this project'][i];
+  case 'projects.restore':return ['恢复为新项目，保留原项目。外部文件仍需可用。','還原為新專案，保留原專案。仍需可用的外部檔案。','Restore a new copy. The original is kept. External files must still be available.'][i]+' '+new Date(r.createdAt).toLocaleString(language);
+  default:return '';
+ }
+}
