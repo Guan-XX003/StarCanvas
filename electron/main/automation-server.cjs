@@ -159,7 +159,12 @@ function createServer() {
       const operation=pathname.match(/^\/v1\/operations\/([A-Za-z0-9-]+)$/);
       if(operation&&['GET','DELETE'].includes(req.method)){
         const service=require('./application-operation-host.cjs').getApplicationOperationService(),receipt=req.headers['x-starcanvas-operation-receipt'];
-        return send(res,200,{request:req.method==='GET'?service.read('external',operation[1],receipt):service.cancel('external',operation[1],receipt)});
+        const request=req.method==='GET'?service.read('external',operation[1],receipt):service.cancel('external',operation[1],receipt);
+        // Diagnostic label only. Never derive permissions from a caller's tag.
+        if(req.method==='GET' && req.headers['x-starcanvas-skill']) {
+          require('./agent-skill-install.cjs').recordRead(req.headers['x-starcanvas-skill'],request);
+        }
+        return send(res,200,{request});
       }
       if (req.method === "GET" && pathname === "/v1/status") return send(res, 200, await evaluate("status", {}));
       if (req.method === "GET" && pathname === "/v1/models") return send(res, 200, await evaluate("models", {}));

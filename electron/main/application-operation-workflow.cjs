@@ -5,8 +5,9 @@ const contract=import('../shared/application-operation-contract.mjs');
 const parser=import('../shared/application-generation-workflow.mjs');
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const terminal=new Set(['completed','failed','rejected','cancelled','expired']);
-function createApplicationOperationWorkflowService(base,{now=Date.now,ttlMs=600000,id=()=>crypto.randomUUID(),notify=()=>{}}={}){
+function createApplicationOperationWorkflowService(base,{now=Date.now,ttlMs=600000,id=()=>crypto.randomUUID(),notify=()=>{},inspect,interval}={}){
  const flows=new Map(),keys=new Map(),children=new Map();let closed=false,scheduled=false,pumping=false,dirty=false;
+ const canvas=require('./canvas-workflow.cjs').createCanvasWorkflows(base,{keys,now,id,ttlMs,notify,inspect,interval});
  const unsubscribe=base.subscribe(schedule);
  function view(p){return {id:p.id,operation:p.intent.generation.operation,permission:'generation.paid',permissions:['media.input','generation.paid','canvas.edit'],projectId:p.intent.generation.projectId,status:p.status,revision:p.revision,createdAt:p.createdAt,expiresAt:p.expiresAt,
   workflow:{stage:p.index<p.intent.sources.length?'import':'generation',stepIndex:p.index+1,totalSteps:p.intent.sources.length+1,importsCompleted:p.references.length,...(p.stopAfterCurrent?{nextStepsCancelled:true}:{})},...(p.code?{code:p.code}:{}),...(p.result!==undefined?{result:structuredClone(p.result)}:{}),...(p.resultExpired?{resultExpired:true}:{})};}
@@ -60,6 +61,7 @@ function createApplicationOperationWorkflowService(base,{now=Date.now,ttlMs=6000
  }
  async function submit(actor,input,context={}){
   const c=await contract;if(closed||!c.isApplicationOperationActor(actor))fail('OPERATION_INVALID_AUTHORITY');
+  if(['canvas.workflow.run','canvas.workflow.resume'].includes(input?.operation))return canvas.submit(actor,input);
   const intent=(await parser).parseApplicationGenerationWorkflow(input),request=intent?.generation||c.parseApplicationOperationRequest(input);
   if(actor!=='external'&&c.applicationOperationRequiresSelection(request.operation)&&(!Number.isSafeInteger(context.selectionVersion)||context.selectionVersion<0))fail('OPERATION_INVALID_AUTHORITY');
   // Reserve one namespace for BOTH ordinary requests and workflows before any
@@ -91,6 +93,7 @@ function createApplicationOperationWorkflowService(base,{now=Date.now,ttlMs=6000
   if(p.revision!==revision||!p.child)fail('OPERATION_EXPIRED');base.reject(p.child.request.id,p.lastChildRevision);finish(p,'rejected');return view(p);
  }
  function cancel(actor,requestId,receipt){
+  if(canvas.has(requestId))return canvas.cancel(actor,requestId,receipt);
   if(!flows.has(requestId))return base.cancel(actor,requestId,receipt);const p=owned(actor,requestId,receipt);
   if(['cancelled','rejected','expired'].includes(p.status))return view(p);if(p.done)fail('OPERATION_TOO_LATE');
   // submit may still be awaiting its child handle. Block advancement now but
@@ -102,7 +105,7 @@ function createApplicationOperationWorkflowService(base,{now=Date.now,ttlMs=6000
   }
   base.cancel(actor,p.child.request.id,p.child.receipt);finish(p,'cancelled');return view(p);
  }
- function invalidate(){for(const p of flows.values())if(!p.done){
+ function invalidate(){canvas.invalidate();for(const p of flows.values())if(!p.done){
   // A child can enter commit before its observer microtask updates the parent.
   // Consult that authoritative leaf rather than declaring an in-flight IO
   // expired from the parent's older cached awaiting/queued presentation.
@@ -111,16 +114,16 @@ function createApplicationOperationWorkflowService(base,{now=Date.now,ttlMs=6000
   finish(p,uncertain?'outcome_unknown':'expired',uncertain?'OPERATION_OUTCOME_UNKNOWN':'OPERATION_EXPIRED');
  }base.invalidate();}
  return {submit,approve,reject,cancel,consume:base.consume,
-  read(actor,requestId,receipt){if(!flows.has(requestId))return base.read(actor,requestId,receipt);return view(owned(actor,requestId,receipt));},
+  read(actor,requestId,receipt){if(canvas.has(requestId))return canvas.read(actor,requestId,receipt);if(!flows.has(requestId))return base.read(actor,requestId,receipt);return view(owned(actor,requestId,receipt));},
   readInternal(actor,requestId){
    if(typeof actor!=='string'||!actor.startsWith('internal:'))fail('OPERATION_INVALID_AUTHORITY');
    if(!flows.has(requestId))return base.readInternal(actor,requestId);
    const p=owned(actor,requestId),child=p.child&&base.readInternal(actor,p.child.request.id);
    return {...view(p),...(p.status==='awaiting_confirmation'&&child?.review?{review:child.review}:{})};
   },
-  list(){prune();return base.list().map(r=>{const c=children.get(r.id),p=c&&flows.get(c.parent);return p?{...r,workflow:{id:p.id,stage:c.index<p.intent.sources.length?'import':'generation',stepIndex:c.index+1,totalSteps:p.intent.sources.length+1}}:r;});},
+  list(){prune();return base.list().map(r=>{const c=children.get(r.id),p=c&&flows.get(c.parent);return p?{...r,workflow:{id:p.id,stage:c.index<p.intent.sources.length?'import':'generation',stepIndex:c.index+1,totalSteps:p.intent.sources.length+1}}:canvas.decorate(r);});},
   dismiss(requestId){const p=flows.get(requestId);if(!p)return base.dismiss(requestId);if(!p.done)fail('OPERATION_TOO_LATE');return view(p);},
-  invalidate,close(){closed=true;unsubscribe();invalidate();base.close();},
+  invalidate,close(){closed=true;unsubscribe();canvas.close();invalidate();base.close();},
  };
 }
 module.exports={createApplicationOperationWorkflowService};

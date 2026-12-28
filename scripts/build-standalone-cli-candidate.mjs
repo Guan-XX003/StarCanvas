@@ -12,7 +12,7 @@ if (process.argv.length !== 3 || !path.isAbsolute(process.argv[2]) || fs.existsS
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 if (!/^\d+\.\d+\.\d+$/.test(version) || path.basename(output) !== `starcanvas-cli-${version}.zip`) throw new Error('CLI_CANDIDATE_VERSION_INVALID');
 if (fs.readFileSync(path.join(root, 'bin/VERSION.txt'), 'utf8').trim() !== version) throw new Error('CLI_CANDIDATE_VERSION_MISMATCH');
-const names = ['application-operation-protocol.mjs','starcanvas.mjs','starcanvas-client.mjs','starcanvas-mcp.mjs','starcanvas-tianji-input.mjs',
+const names = ['application-operation-protocol.mjs','starcanvas.mjs','starcanvas-client.mjs','starcanvas-canvas.mjs','starcanvas-mcp.mjs','starcanvas-tianji-input.mjs',
   'wanjuan.mjs','wanjuan-client.mjs','wanjuan-mcp.mjs','wanjuan-tianji-input.mjs','VERSION.txt'];
 const files = Object.fromEntries(names.map(name => [name, fs.readFileSync(path.join(root, 'bin', name))]));
 const readme = fs.readFileSync(path.join(root, 'docs/AUTOMATION_CLI.md'), 'utf8');

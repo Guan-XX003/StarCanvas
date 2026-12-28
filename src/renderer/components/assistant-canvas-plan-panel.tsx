@@ -18,7 +18,11 @@ export function AssistantCanvasPlanPanel({state,language,projectName,disabled,ha
  const jobCopy=applicationOperationCopy(language);
  const generationCopy=assistantGenerationCopy(language),generation=state.generation;
  const generationPending=['preparing','review','submitting','uncertain'].includes(generation?.phase);
- const types={text:'textNode',image:'promptNode',video:'videoNode'};
+ const kindLabels:Record<string,string>=language==='en-US'?
+  {text:'Text',image:'Image',video:'Video',seedance:'Seedance',audio:'Speech',music:'Music'}:
+  language==='zh-TW'?{text:'文字',image:'圖片',video:'影片',seedance:'即夢',audio:'配音',music:'音樂'}:
+  {text:'文本',image:'图片',video:'视频',seedance:'即梦',audio:'配音',music:'音乐'};
+ const types={text:'textNode',image:'promptNode',video:'videoNode',seedance:'seedanceNode',audio:'audioNode',music:'musicNode'};
  function options(op:any,key:string){
   const node=state.wire?.nodes.find((n:any)=>n.id===op.node),created=proposal?.operations.find((n:any)=>n.op==='create'&&n.key===op.node);
   const type=op.op==='create'?types[op.kind]:node?.type||types[created?.kind];
@@ -45,7 +49,7 @@ export function AssistantCanvasPlanPanel({state,language,projectName,disabled,ha
    {['preview','invalid'].includes(state.phase)&&<>
     {state.phase==='preview'&&!state.dirty&&!state.working&&<p className="wj-assistant-hint">{c.ready}</p>}
     <fieldset disabled={readOnly} className="wj-assistant-plan-fields"><details className="wj-assistant-plan-operations" open><summary>{c.details}</summary><ol>{proposal.operations.map((op:any,index:number)=><li key={index}>
-     <div><strong>{index+1}. {c[op.op]||op.op}</strong> <code>{op.key||op.node||`${op.source} → ${op.target}`}</code>{op.source&&op.op==='reference'&&<code> ← {op.source}</code>}{op.position&&<code> ({op.position.x}, {op.position.y})</code>}</div>
+     <div><strong>{index+1}. {c[op.op]||op.op}{op.op==='create'&&' · '+kindLabels[op.kind]}</strong> <code>{op.key||op.node||`${op.source} → ${op.target}`}</code>{op.source&&op.op==='reference'&&<code> ← {op.source}</code>}{op.position&&<code> ({op.position.x}, {op.position.y})</code>}</div>
      {op.fields&&Object.entries(op.fields).map(([key,value])=>{const values=options(op,key),label=assistantCanvasFieldLabel(key,language);return <label key={key} className="wj-assistant-plan-field"><span title={key}>{label}</span>{values.length?<select data-wanjuan-plan-field={key} aria-label={`${index+1}. ${label}`} value={String(value)} disabled={disabled} onChange={e=>onEdit(index,key,e.target.value)}>{!values.includes(value)&&<option value={String(value)}>{String(value)}</option>}{values.map((v:string)=><option key={v} value={v}>{v}</option>)}</select>:<textarea data-wanjuan-plan-field={key} aria-label={`${index+1}. ${label}`} rows={['prompt','text'].includes(key)?2:1} maxLength={['prompt','text'].includes(key)?16000:512} value={String(value)} disabled={disabled} onChange={e=>onEdit(index,key,e.target.value)}/>}</label>;})}
     </li>)}</ol></details></fieldset>
     {!!preview.effectiveNodes?.length&&<details className="wj-assistant-plan-defaults"><summary>{c.effective}</summary>{preview.effectiveNodes.map((node:any)=><p key={node.id}><code>{node.type}: {JSON.stringify(node.parameters)}</code></p>)}</details>}
@@ -64,7 +68,7 @@ export function AssistantCanvasPlanPanel({state,language,projectName,disabled,ha
   {state.phase==='applied'&&<><p role="status" className="wj-assistant-hint">{c.done}</p><button type="button" className="wj-assistant-secondary" disabled={disabled||generationPending||state.code==='PLAN_UNDO_CONFLICT'} onClick={onUndo}>{c.undo}</button><button type="button" className="wj-assistant-text-button" onClick={onView}>{c.view}</button>
    {onPrepareGeneration&&<section className="wj-assistant-plan-preflight" aria-label={generationCopy.title} data-generation-phase={generation?.phase||'idle'}>
     <strong>{generationCopy.title}</strong>
-    {(preflight?.nodes||[]).filter((n:any)=>n.mode==='generation'&&['promptNode','videoNode'].includes(n.type)).map((n:any,index:number)=><button type="button" key={n.nodeId} title={n.nodeId} className="wj-assistant-secondary" disabled={disabled||generationPending} onClick={()=>onPrepareGeneration(n.nodeId)}>{generationCopy.review} · {generationCopy[n.type==='promptNode'?'image':'video']} {index+1}</button>)}
+    {(preflight?.nodes||[]).filter((n:any)=>n.mode==='generation'&&['promptNode','videoNode','seedanceNode','audioNode','musicNode'].includes(n.type)).map((n:any,index:number)=><button type="button" key={n.nodeId} title={n.nodeId} className="wj-assistant-secondary" disabled={disabled||generationPending} onClick={()=>onPrepareGeneration(n.nodeId)}>{generationCopy.review} · {({seedanceNode:'Seedance',audioNode:'TTS',musicNode:'Suno'})[n.type]||generationCopy[n.type==='promptNode'?'image':'video']} {index+1}</button>)}
     {generation?.phase==='preparing'&&<p role="status" className="wj-assistant-hint">{generationCopy.prepare}</p>}
     {generation?.phase==='review'&&generation.review&&onApproveGeneration&&<ApplicationGenerationReview key={`${generation.handle.id}:${generation.revision}`} review={generation.review} language={language} disabled={disabled} onApprove={onApproveGeneration} onCancel={onDismissGeneration}/>}
     {generation?.phase==='submitting'&&<p role="status" className="wj-assistant-hint">{generationCopy.submitting}</p>}

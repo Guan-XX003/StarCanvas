@@ -14,7 +14,7 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {
 async function fixture(t){
  host.closeApplicationOperations();const directory=await fsp.mkdtemp(path.join(os.tmpdir(),'starcanvas-entrypoint-parity-'));
  let state={projectId:'QA_PROJECT',instanceId:'QA_MOUNT',ready:true,nodes:[{id:'original-text',type:'textNode',selected:true,position:{x:0,y:0},data:{text:'PRIVATE_QA_CONTENT',key:'PRIVATE_QA_KEY'}},{id:'original-image',type:'imageNode',selected:true,position:{x:0,y:300},data:{imageUrl:'file:///PRIVATE_QA_MEDIA',projectAssetBindings:{imageUrl:{assetId:'qa-image'}}}}],edges:[]},commits=0,statusCalls=0,hold,selection=1;
- const capabilities={textNode:{models:[],parameters:{}},promptNode:{models:['qa-image'],parameters:{imageSize:['1K'],aspectRatio:['1:1']}},videoNode:{models:['qa-video'],parameters:{selectedSeconds:['5']}}};
+ const capabilities={seedanceNode:{models:['seedance-2.0'],parameters:{selectedResolution:['720p'],size:['9:16'],selectedSeconds:['5']}},audioNode:{models:['tts-1'],parameters:{speed:['1.25']}},musicNode:{models:['chirp-v4'],parameters:{instrumental:['true']}},textNode:{models:[],parameters:{}},promptNode:{models:['qa-image'],parameters:{imageSize:['1K'],aspectRatio:['1:1']}},videoNode:{models:['qa-video'],parameters:{selectedSeconds:['5']}}};
  const canvas=createCanvasPlanController({read:()=>state,capabilities:()=>capabilities,prepareNode:(type,position,data)=>({id:data.__nodeId,type,position:{...position},data:Object.fromEntries(Object.entries(data).filter(([k])=>k!=='__nodeId'))}),commit:(_before,after)=>{commits++;state=after;}});
  const tasks=[{id:'qa-task',nodeId:'qa-node',projectId:'QA_PROJECT',type:'video',status:'completed',progress:100,modelName:'qa-video',createdAt:1,prompt:'PRIVATE_QA_PROMPT',resultUrl:'file:///PRIVATE_QA_RESULT',errorMsg:'PRIVATE_QA_ERROR'}],taskReader=createApplicationTaskReader(()=>tasks,new Map());
  const automation={status:async()=>{statusCalls++;await hold?.promise;return {ready:true,version:'QA_VERSION',activeTasks:0,key:'PRIVATE_QA_KEY'};},models:async()=>({image:['qa-image'],video:['qa-video'],text:['qa-text'],key:'PRIVATE_QA_KEY'})};
@@ -89,4 +89,56 @@ test('CLI/MCP retain shared idempotency and real task aliases without silently g
  const waiting=await f.mcp('starcanvas_generate_image',{prompt:'QA',model:'qa-image',projectId:'QA_PROJECT',idempotencyKey:'qa-parity-no-paid-0001'});await until(()=>f.service.list().some(x=>x.id===waiting.request.id));assert.equal(f.commits,0);
  const staleReceipt=await f.http('GET','/v1/operations/'+waiting.request.id);assert.equal(staleReceipt.body.code,'OPERATION_NOT_FOUND');
  const forgery=await f.http('POST','/v1/video/generate',{prompt:'QA',idempotencyKey:'qa-forged-generation-0001',permissions:['generation.paid'],confirmed:true});assert.equal(forgery.body.code,'OPERATION_INVALID_REQUEST');assert.equal(f.commits,0);
+});
+
+test('dedicated CLI and MCP tools share a reviewed rewire, replay and undo without generation',async t=>{
+ const f=await fixture(t),e=f.entry('cli'),base={projectId:'QA_PROJECT'};
+ const command=(action,args)=>f.cli(['canvas',action,'--json',JSON.stringify({...base,...args})]);
+ const tool=(action,args)=>f.mcp('starcanvas_canvas_'+action,{...base,...args});
+ async function completed(handle){
+  const v=await until(async()=>{const value=await e.read(handle);return terminal(value.status)&&value;});
+  assert.equal(v.status,'completed',v.code);return v.result;
+ }
+ const edge={source:'original-image',target:'original-text',id:'original-edge',animated:false};
+ f.state.edges.push(edge);
+ const captured=await completed(await tool('read',{scope:'structure'}));
+ assert(!JSON.stringify(captured).includes('PRIVATE_QA'));
+ const params={ticketId:captured.ticketId,idempotencyKey:crypto.randomUUID(),operations:[
+   {op:'disconnect',source:edge.source,target:edge.target},
+   {op:'move',node:edge.target,position:{x:50,y:100}},
+   {op:'update',node:edge.target,fields:{text:'QA draft'}},
+   {op:'create',key:'still',kind:'image',position:{x:1000,y:0},fields:{selectedModel:'qa-image',imageSize:'1K'}},
+   {op:'reference',key:'ref',source:edge.source,position:{x:0,y:950}},
+   {op:'connect',source:'ref',target:'still'},
+   {op:'create',key:'sd',kind:'seedance',position:{x:2200,y:0},fields:{selectedModel:'seedance-2.0',size:'9:16',selectedResolution:'720p',selectedSeconds:'5'}},
+   {op:'create',key:'tts',kind:'audio',position:{x:1000,y:950},fields:{selectedModel:'tts-1',speed:'1.25',voice:'alloy'}},
+   {op:'create',key:'suno',kind:'music',position:{x:2200,y:950},fields:{selectedModel:'chirp-v4',instrumental:'true'}},
+   {op:'connect',source:'original-text',target:'tts'},
+   {op:'connect',source:'original-text',target:'suno'},
+   {op:'connect',source:'still',target:'sd'},
+   {op:'connect',source:'tts',target:'sd'},
+ ]};
+ const preview=await completed(await command('preview',params));
+ assert.equal(preview.counts.disconnected,1);assert.equal(f.commits,0);
+ assert.equal((await completed(await tool('preview',params))).planId,preview.planId);
+ const args=()=>({planId:preview.planId,idempotencyKey:crypto.randomUUID()});
+ assert.equal((await completed(await tool('preflight',args()))).basis,'proposal');
+ const apply=args(),pending=await tool('apply',apply);
+ assert.deepEqual(f.state.edges,[edge]);assert.equal(f.commits,0);
+ assert.equal((await e.approve(pending)).generationStarted,false);
+ assert.equal((await command('apply',apply)).replayed,true);
+ assert.equal(f.commits,1);assert.equal(f.state.edges.length,5);
+ const data=key=>f.state.nodes.find(n=>n.id===preview.nodeIdsByKey[key]).data;
+ assert.equal(data('sd').seedanceSelectedModel,'seedance-2.0');assert.equal(data('sd').size,'9:16');
+ assert.equal(data('tts').ttsModel,'tts-1');assert.equal(data('tts').speed,'1.25');
+ assert.equal(data('suno').instrumental,true);assert.equal(data('suno').sunoMv,'chirp-v4');
+ assert.equal(f.state.edges[0].target,preview.nodeIdsByKey.still);
+ assert.equal(f.state.edges[0].source,preview.nodeIdsByKey.ref);
+ assert.equal(f.state.nodes[0].data.text,'QA draft');
+ assert.equal((await e.approve(await command('undo',args()))).status,'undone');
+ assert.deepEqual(f.state.edges,[edge]);assert.equal(f.state.nodes.length,2);
+ assert.equal(f.state.nodes[0].data.text,'PRIVATE_QA_CONTENT');
+ await assert.rejects(tool('apply',{...args(),confirmed:true}),{code:'OPERATION_INVALID_REQUEST'});
+ await assert.rejects(tool('preview',{...params,operations:[{op:'delete',node:edge.source}]}),{code:'OPERATION_INVALID_REQUEST'});
+ assert.equal(f.commits,2);
 });

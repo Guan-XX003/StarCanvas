@@ -32,14 +32,14 @@ export function useCanvasOperationPlans(deps:Deps) {
  if(!instance.current)instance.current=crypto.randomUUID();
  const controller=useRef<ReturnType<typeof createCanvasPlanController>|null>(null);
  if(!controller.current) {
-  const inputs=['textModel','drawingModel','videoModel','imageCompatResolutions','videoDurations','videoResolutions','videoAspectRatios','videoModelRequestProfiles','apiConfigs','imageModelApiBindings','videoModelApiBindings','imageModelProtocolBindings','videoModelProtocolBindings','modelProtocolRegistry','selectedApiConfigId','apiConfigId','selectedModel','size','qiniuConfig','tosConfig','customPublicUploadConfig','seedanceUploadMode','arkTrustedAssetConfig'];
+  const inputs=['seedanceModel','seedanceResolutions','seedanceRatios','audioModel','ttsMusicModels','audioModelApiBindings','audioModelProtocolBindings','audioApiUrl','audioApiKey','ttsModel','sunoMv','textModel','drawingModel','videoModel','imageCompatResolutions','videoDurations','videoResolutions','videoAspectRatios','videoModelRequestProfiles','apiConfigs','imageModelApiBindings','videoModelApiBindings','imageModelProtocolBindings','videoModelProtocolBindings','modelProtocolRegistry','selectedApiConfigId','apiConfigId','selectedModel','size','qiniuConfig','tosConfig','customPublicUploadConfig','seedanceUploadMode','arkTrustedAssetConfig'];
   const cached=new Map<string,{inputs:any[];value:CanvasPlanCapabilities[string]}>();
   const capability=(key:string,node:PlanNode)=>{
    const values=inputs.map(k=>node.data?.[k]),previous=cached.get(key);
    if(previous&&values.every((v,i)=>v===previous.inputs[i]))return previous.value;
    const value=canvasNodePlanCapability(node);cached.set(key,{inputs:values,value});return value;
   };
-  const probes=()=>['textNode','promptNode','videoNode'].map(type=>live.current.prepareNodeAt(type,{x:0,y:0},{__nodeId:'plan-capability-probe'}));
+  const probes=()=>['textNode','promptNode','videoNode','seedanceNode','audioNode','musicNode'].map(type=>live.current.prepareNodeAt(type,{x:0,y:0},{__nodeId:'plan-capability-probe'}));
   const read=():CanvasPlanState=>{
    const d=live.current;
    return {projectId:d.projectId,instanceId:instance.current,ready:mounted.current&&d.projectIdRef.current===d.projectId&&d.loadedProjectRef.current===d.projectId&&d.shouldFitViewRef.current===true,nodes:d.nodes,edges:d.edges,
@@ -57,7 +57,7 @@ export function useCanvasOperationPlans(deps:Deps) {
     const d=live.current,caps:CanvasPlanCapabilities={};
     const retained=new Set<string>();
     for(const node of probes()){const key=node.type!;caps[key]=capability(key,node);retained.add(key);}
-    for(const node of d.nodes)if(['textNode','promptNode','videoNode'].includes(node.type||'')){const key=`node:${node.id}`;caps[key]=capability(key,node);retained.add(key);}
+    for(const node of d.nodes)if(['textNode','promptNode','videoNode','seedanceNode','audioNode','musicNode'].includes(node.type||'')){const key=`node:${node.id}`;caps[key]=capability(key,node);retained.add(key);}
     for(const key of cached.keys())if(!retained.has(key))cached.delete(key);
     return caps;
    },

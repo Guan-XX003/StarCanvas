@@ -157,6 +157,10 @@ export async function runBackupRestoreTransaction(options: any) {
       if (existingProjects.some((project: any) => project?.id === appendProject.id)) throw new Error(`CLOUD_LOCAL_PROJECT_EXISTS`);
       chromeValues.projects = [...existingProjects, { id: appendProject.id, name: appendProject.name.trim(), groupId: appendProject.groupId || `` }];
     }
+    // A live edit appends a fresh project or updates resource metadata.
+    // Validate against the locked stores. Full imports still require reload.
+    const liveGuard = options.liveEditGuard;
+    if (liveGuard) await liveGuard({existingChrome,localforage});
     const journal: any = {
       version: 1,
       id: transactionId,
@@ -203,6 +207,7 @@ export async function runBackupRestoreTransaction(options: any) {
         if (!staged || staged.version !== 1) throw new Error(`BACKUP_RESTORE_STAGE_MISSING`);
         await localforage.setItem(targetKey, staged.value);
       }
+      if (liveGuard) await liveGuard();
       await chromeRemove(chromeStorage, chromeRemoveKeys);
       await chromeSet(chromeStorage, chromeValues);
 
@@ -233,7 +238,8 @@ export async function runBackupRestoreTransaction(options: any) {
     },
     (error: any) => String(error?.message || error) === `BACKUP_RESTORE_ROLLBACK_FAILED`,
     false,
-    true,
+    !options.liveEditGuard,
+    !options.liveEditGuard,
     ));
   } finally {
     activeRestoreTransactions.delete(localforage);

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {AssistantCanvasPlanPanel} from './assistant-canvas-plan-panel';
 import {ApplicationGenerationReview} from './application-generation-review';
-import {applicationOperationCopy,applicationWorkflowStepCopy} from '../lib/application-operation-copy';
+import {libraryReviewText,applicationOperationCopy,applicationWorkflowStepCopy} from '../lib/application-operation-copy';
 import {assistantPreferenceLabel} from '../lib/assistant-preferences';
 import {assistantNavigationDestinationLabel} from '../lib/assistant-local-action-copy';
 const noAction=()=>{};
@@ -45,6 +45,7 @@ export function ApplicationOperationApprovals({projectId,projects,language,onVie
    const waiting=r.status==='awaiting_confirmation',mismatch=r.projectId!==projectId,disabled=!!busy||mismatch||!waiting;
    const projectName=projects.find(p=>p.id===r.projectId)?.name||r.projectId;
    const preview=r.review?.preview;
+   const libraryText=waiting&&libraryReviewText(language,r.review);
    const workflowStep=applicationWorkflowStepCopy(language,r.workflow);
    return <section key={r.id} className="wj-assistant-operation-card" data-operation-id={r.id} data-operation-status={r.status}>
     <div className="wj-assistant-plan-heading"><strong>{r.status==='completed'&&(r.operation.startsWith('generation.')||r.operation==='canvas.plan.generate')?c.submitted:r.status==='completed'&&r.operation==='tasks.cancel'?c.stopRequested:c[r.status]||r.status}</strong><code>{r.operation}</code></div>
@@ -59,6 +60,11 @@ export function ApplicationOperationApprovals({projectId,projects,language,onVie
     {waiting&&r.review?.kind==='tasks.cancel'&&<><p className="wj-assistant-hint">{c.stopNote}</p><code>{r.review.task?.id}</code><button type="button" className="wj-assistant-secondary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.stop}</button></>}
     {waiting&&r.review?.kind==='media.export'&&<><p>{c.exportNote}</p><p>{c.exportTask}: <code>{r.review.task?.id}</code> · {r.review.task?.type}</p><p className="wj-assistant-hint">{c.exportDestination}</p><button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.exportApprove}</button></>}
     {r.operation==='media.export'&&r.status==='completed'&&<p className="wj-assistant-hint">{c.exported}: <code>{r.result?.localPath}</code></p>}
+    {waiting&&r.review?.kind==='canvas.media.place'&&<div className="wj-assistant-generation-review">
+     <p>{c.placeMedia} · {c['import'+r.review.media.type]} · ({r.review.position.x}, {r.review.position.y})</p>
+     <p><code>{r.review.media.referenceId}</code> · {r.review.media.mime} · {r.review.media.size} B · SHA {r.review.media.sha256.slice(0,12)}</p>
+     <button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.approve}</button>
+    </div>}
     {waiting&&r.review?.kind==='media.import'&&<div className="wj-assistant-generation-review">
      <p>{c.importNote}</p><p>{c.importType}: {c['import'+r.review.type]}</p>
      <textarea aria-label={c.importSource} readOnly value={r.review.sourceLabel}/>
@@ -72,12 +78,28 @@ export function ApplicationOperationApprovals({projectId,projects,language,onVie
      <dl>{['current','value'].map(field=><div key={field}><dt>{field==='current'?c.current:c.requested}</dt><dd>{r.review.preference.kind==='autoDownload'?(r.review.preference[field]?c.on:c.off):assistantPreferenceLabel(r.review.preference.kind,r.review.preference[field],language)}</dd></div>)}</dl>
      <button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.approve}</button>
     </div>}
+    {libraryText&&<>
+     <p>{libraryText}</p>
+     <p style={{overflowWrap:'anywhere'}}>
+      {r.review.current&&<bdi>{r.review.current}</bdi>}
+      {r.review.kind==='library.rename'&&' → '}
+      {r.review.name&&<strong><bdi>{r.review.name}</bdi></strong>}
+     </p>
+     {(r.review.resourceId||r.review.backupId)&&<code>{r.review.resourceId||r.review.backupId}</code>}
+     <button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.approve}</button>
+    </>}
+    {waiting&&['projects.create','projects.open'].includes(r.review?.kind)&&<>
+     <p>{r.review.kind==='projects.create'?c.createProject:c.openProject}</p>
+     <strong style={{overflowWrap:'anywhere'}}><bdi>{r.review.kind==='projects.create'?r.review.name:projects.find(p=>p.id===r.review.targetId)?.name||r.review.targetId}</bdi></strong>
+     {r.review.kind==='projects.open'&&<code>{r.review.targetId}</code>}
+     <button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.approve}</button>
+    </>}
     {waiting&&r.review?.kind==='app.navigate'&&<><p>{c.navigationNote}</p><p>{c.destination}: {assistantNavigationDestinationLabel(r.review.destination,language)}</p><button type="button" className="wj-assistant-primary" disabled={disabled} onClick={()=>void action(r,'Approve')}>{c.approve}</button></>}
     {(r.operation.startsWith('generation.')||r.operation==='canvas.plan.generate')&&r.status==='completed'&&<><p className="wj-assistant-hint">{c.pendingResult}</p><p>{c.nodeId}: <code>{r.result?.nodeId}</code></p></>}
     {r.operation==='tasks.cancel'&&r.status==='completed'&&<p className="wj-assistant-hint">{c.stopNote}</p>}
     <div className="wj-assistant-operation-actions">
      {waiting&&<button type="button" className="wj-assistant-secondary" disabled={!!busy} onClick={()=>void action(r,'Reject')}>{c.reject}</button>}
-     {r.projectId===projectId&&<button type="button" className="wj-assistant-text-button" onClick={()=>{onView();if(r.status==='completed'&&r.operation==='canvas.plan.apply')onApplied(r.projectId,r.result?.affectedNodeIds||[]);else if(r.status==='completed'&&(r.operation.startsWith('generation.')||r.operation==='canvas.plan.generate')&&r.result?.nodeId)onApplied(r.projectId,[r.result.nodeId]);}}>{c.view}</button>}
+     {r.projectId===projectId&&<button type="button" className="wj-assistant-text-button" onClick={()=>{onView();if(r.status==='completed'&&['canvas.plan.apply','canvas.media.place'].includes(r.operation))onApplied(r.projectId,r.result?.affectedNodeIds||[]);else if(r.status==='completed'&&(r.operation.startsWith('generation.')||r.operation==='canvas.plan.generate')&&r.result?.nodeId)onApplied(r.projectId,[r.result.nodeId]);}}>{c.view}</button>}
      {!pending.has(r.status)&&<button type="button" className="wj-assistant-text-button" disabled={!!busy} onClick={()=>void action(r,'Dismiss')}>{c.dismiss}</button>}
     </div>
     {r.code&&<p role="status" className="wj-assistant-hint">{r.status==='outcome_unknown'?c.outcome_unknown:c.error} <code>{r.code}</code></p>}

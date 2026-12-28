@@ -127,6 +127,7 @@ exposeGlobal("wanjuanDesktop", {
   assistantWorkspaceCompleteCustomTurn: async (id,turnId,result) => ipcRenderer.invoke('wanjuan:assistant-workspace-complete-custom-turn', {id,turnId,text:result?.text,code:result?.code}),
   assistantWorkspaceSend: async (id, text, context, requestId) => ipcRenderer.invoke('wanjuan:assistant-workspace-send', {id,text,context,requestId}),
   assistantWorkspaceCancel: async (id) => ipcRenderer.invoke('wanjuan:assistant-workspace-cancel', {id}),
+  agentConnection: action => ipcRenderer.invoke('wanjuan:agent-connection', action),
   checkForUpdates: async () => ipcRenderer.invoke("wanjuan:check-for-updates"),
   openExternal: async (url) => {
     try {

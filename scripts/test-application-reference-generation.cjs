@@ -32,7 +32,7 @@ async function fixture(t,options={}){
  const root=await fsp.mkdtemp(path.join(os.tmpdir(),'starcanvas-reference-generation-')),profile=path.join(root,'profile'),downloads=path.join(root,'downloads');await fsp.mkdir(profile,{mode:0o700});
  let project='QA_PROJECT',selected=true,version=1,state={nodes:[],edges:[]},configurationIdentity={upload:'ONE'},resolved=0,generated=0,held,release,service;
  const deps={nodesRef:{current:[]},projectIdRef:{current:project},projectId:project,setNodes(value){state.nodes=typeof value==='function'?value(state.nodes):value;deps.nodesRef.current=state.nodes;},setEdges(value){state.edges=typeof value==='function'?value(state.edges):value;},setMenuPosition:()=>assert.fail(),drawingModel:'qa-model',videoModel:'qa-model',tianjiSeedanceModel:'qa-model',imageCompatResolutions:'1024x1024',videoDurations:'5 10',videoResolutions:'1280x720',videoAspectRatios:'16:9',apiConfigs:[],modelProtocolRegistry:{},videoModelRequestProfiles:{'qa-model':{requestType:'multipart-video',fieldMapping:{referenceAudio:'input_audio'}}}};
- const factory=use_createNodeAt(deps),canvas=createCanvasPlanController({read:()=>({...state,projectId:project,instanceId:'QA_MOUNT',ready:true,configurationIdentity}),capabilities:()=>({}),prepareNode:()=>assert.fail(),commit:()=>assert.fail()});
+ const factory=use_createNodeAt(deps),canvas=createCanvasPlanController({read:()=>({...state,projectId:project,instanceId:'QA_MOUNT',ready:true,configurationIdentity}),capabilities:()=>({}),prepareNode:factory.prepareNodeAt,commit:(before,after)=>commitCanvasPlanBatch(deps,before,after)});
  const generate=async(...args)=>{
   const nodeId=args[0],execution=args[args.length-1],target=state.nodes.find(n=>n.id===nodeId);
   target.data.loading=true;
@@ -182,4 +182,31 @@ test('a long pre-submit upload settles the same unknown operation once, not on p
 test('submission receipt need not wait for polling/result completion and does not invalidate that original lifecycle',async t=>{
  let resume;const f=await fixture(t,{expectedCount:0,afterSubmit:()=>new Promise(r=>{resume=r;})}),h=await f.submit('generation.image',f.args([])),done=await f.approve(h);
  assert.equal(done.status,'completed');assert.equal(done.result.generationCompleted,false);assert.equal(f.generated,1);resume();
+});
+
+test('approved imports can become canvas references without a provider request or a path disclosure',async t=>{
+ const f=await fixture(t);
+ for(const type of ['audio','video','image']){
+  const media=await f.importMedia(type);
+  const read=await f.terminal(await f.submit('canvas.read',{scope:'structure'}));
+  const args={ticketId:read.result.ticketId,references:[media.referenceId],position:{x:30,y:40}};
+  const h=await f.submit('canvas.media.place',args),w=await f.waiting(h);
+  assert.equal(w.status,'awaiting_confirmation',w.code);assert.equal(f.state.nodes.length,0);
+  const placed=await f.approve(h);assert.equal(placed.status,'completed',placed.code);
+  assert.equal(placed.result.generationStarted,false);assert.equal(f.generated,0);
+  assert.equal(f.state.nodes.length,1);assert.match(f.state.nodes[0].data[type+'Url'],/^file:/);
+  const after=await f.terminal(await f.submit('canvas.read',{scope:'structure',includeContent:false}));
+  assert.doesNotMatch(JSON.stringify([placed,after]),/file:|downloads|PRIVATE/);
+  const undo=await f.approve(await f.submit('canvas.plan.undo',{planId:placed.result.planId}));
+  assert.equal(undo.status,'completed',undo.code);assert.equal(f.state.nodes.length,0);
+ }
+});
+test('reference placement fails closed on stale canvas, unauthorized file or extra references',async t=>{
+ const f=await fixture(t),ref=await f.importMedia(),read=await f.terminal(await f.submit('canvas.read',{}));
+ const args={ticketId:read.result.ticketId,references:[ref.referenceId],position:{x:0,y:0}};
+ for(const references of [['file:///x.png'],[ref.referenceId,ref.referenceId],[]])
+  await assert.rejects(async()=>f.submit('canvas.media.place',{...args,references}));
+ const h=await f.submit('canvas.media.place',args);await f.waiting(h);
+ f.state.nodes.push({id:'new',type:'textNode',position:{x:0,y:0},data:{}});
+ const r=await f.approve(h);assert.equal(r.status,'failed');assert.equal(f.resolved,0);assert.equal(f.generated,0);
 });

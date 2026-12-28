@@ -112,3 +112,83 @@ test('strict shared contract exposes only plan and node IDs, never arbitrary pro
  assert.deepEqual(parseApplicationOperationRequest(base).arguments,base.arguments);assert(applicationOperationRequiresSelection(base.operation));
  for(const extra of [{prompt:'PRIVATE'},{model:'INVENTED'},{url:'file:///PRIVATE'},{confirmed:true}])assert.throws(()=>parseApplicationOperationRequest({...base,arguments:{...base.arguments,...extra}}),{code:'OPERATION_INVALID_REQUEST'});
 });
+
+const {initializeCanvasPlanNode}=require('../src/renderer/lib/canvas-plan-capabilities.ts');
+const {sendCanvasSound}=require('../src/renderer/lib/canvas-sound-generation.ts');
+function soundFixture(type){
+ const f=fixture(),node=f.state.nodes.find(n=>n.id===f.nodeId);
+ Object.assign(node,initializeCanvasPlanNode({id:node.id,position:node.position,type,data:{
+  audioModel:'tts-1,whisper-1,suno_music',apiConfigs:[{id:'bound',url:'https://qa.invalid/v1',key:'PRIVATE_QA_KEY'}],
+  audioModelApiBindings:{'tts-1':'bound',suno_music:'bound'},prompt:'QA draft',
+ }}));
+ Object.assign(f.state.nodes[0],{type:'textNode',data:{text:'QA upstream'}});
+ return {...f,node};
+}
+for(const type of ['audioNode','musicNode']){
+ test(type+' follows manual prompt precedence, keeps bindings private and sends a single approved request',async()=>{
+  const f=soundFixture(type),music=type==='musicNode',requests=[];
+  f.owner.run=async(id,kind,args,guard,execution)=>{
+   guard();
+   const fake=async(url,init)=>{
+    requests.push({url,method:init.method,body:init.body&&JSON.parse(init.body)});
+    if(!music)return new Response(new Uint8Array([0,0,0,0]),{headers:{'content-type':'audio/mpeg'}});
+    return Response.json(init.method==='POST'?{data:'qa-id'}:{data:{status:'SUCCESS',data:[{id:'QA',audio_url:'https://qa.invalid/test.mp3'}]}});
+   };
+   const result=await sendCanvasSound(args,execution,new AbortController().signal,fake);
+   assert.ok(result.audioUrl);if(!music)URL.revokeObjectURL(result.audioUrl);
+   await assert.rejects(sendCanvasSound(args,execution,new AbortController().signal,fake),{code:'OPERATION_ALREADY_CONSUMED'});
+  };
+  const p=await prepareCanvasPlanGeneration(f.nodeId,f.owner);assert.equal(requests.length,0);
+  assert.equal(p.review.prompt,music?'QA draft':'QA upstream');
+  assert.doesNotMatch(JSON.stringify(p.review),/PRIVATE|apiConfigs|connection/);
+  await p.commit(()=>{});assert.equal(requests.filter(r=>r.method==='POST').length,1);
+  assert.equal(requests[0].url,'https://qa.invalid'+(music?'/suno/submit/music':'/v1/audio/speech'));
+  assert.equal(requests[0].body[music?'gpt_description_prompt':'input'],p.review.prompt);
+ });
+ test(type+' refuses guessed accounts, legacy modes, unreviewed payloads and stale prompts',async()=>{
+  for(const patch of [{audioModelApiBindings:{}},{extraJson:'{}'},{relaySelection:{}},type==='musicNode'?{sunoAction:'cover'}:{audioMode:'transcribe'}]){
+   const f=soundFixture(type);Object.assign(f.node.data,patch);
+   await assert.rejects(prepareCanvasPlanGeneration(f.nodeId,f.owner),e=>e.code?.startsWith('OPERATION_'));
+  }
+  const f=soundFixture(type),p=await prepareCanvasPlanGeneration(f.nodeId,f.owner);
+  f.node.data.prompt='CHANGED';await assert.rejects(p.commit(()=>{}),{code:'PLAN_STALE'});
+ });
+}
+test('Seedance is isolated from Muse and Tianji, and carries ratio, duration and resolution through approval',async()=>{
+ const f=fixture(),node=f.state.nodes.find(n=>n.id===f.nodeId),model='doubao-seedance-2-0';
+ const apiConfigs=[{id:'ark',url:'https://ark.cn-beijing.volces.com',key:'PRIVATE_QA_KEY'}];
+ const apiBindings={[model]:'ark'};
+ Object.assign(node,{type:'seedanceNode',data:{apiConfigs,videoModelApiBindings:apiBindings,seedanceMode:'official',seedanceModel:model+',muse',selectedModel:model,
+  seedanceRatios:'9:16 16:9',seedanceResolutions:'480p 720p',videoDurations:'3 5',selectedSeconds:'3',selectedResolution:'480p',size:'9:16',prompt:'QA'}});
+ assert.deepEqual(canvasNodePlanCapability(node).models,[model]);
+ f.owner.describe=async(kind,args,probe,types)=>describeApplicationGeneration(kind,args,{...config,models:[model],apiConfigs,apiBindings,probe,canvasReferenceTypes:types});
+ const p=await prepareCanvasPlanGeneration(f.nodeId,f.owner);
+ assert.equal(p.review.parameters.aspectRatio,'9:16');assert.equal(p.review.parameters.duration,3);assert.equal(p.review.parameters.resolution,'480p');
+ await p.commit(()=>{});assert.equal(f.calls,1);
+ const live=f.state.nodes.find(n=>n.id===node.id);live.data.loading=false;live.data.seedanceMode='tianji';
+ await assert.rejects(prepareCanvasPlanGeneration(f.nodeId,f.owner),{code:'OPERATION_MEDIA_UNSUPPORTED'});
+});
+test('existing catalog TTS and Suno mappings resolve only the explicitly bound channel',async()=>{
+ const {WANJUAN_JIXIN_BUILTIN_PROTOCOLS:registry}=require('../src/renderer/lib/jixin-catalog.ts');
+ for(const type of ['audioNode','musicNode']){
+  const f=soundFixture(type),d=f.node.data;
+  const binding=type==='musicNode'?'suno_music':'tts-1',name=type==='musicNode'?'极鑫 Suno 音乐生成':'极鑫 TTS 兼容';
+  d.modelProtocolRegistry=registry;d.audioModelProtocolBindings={[binding]:name};
+  const p=await prepareCanvasPlanGeneration(f.nodeId,f.owner);assert.equal(p.review.parameters.provider,'qa.invalid');
+  d.modelProtocolRegistry={[name]:{...registry[name],submitPath:'/other'}};
+  await assert.rejects(prepareCanvasPlanGeneration(f.nodeId,f.owner),{code:'OPERATION_CONFIGURATION_REQUIRED'});
+ }
+});
+test('SD relay review matches supported audio/visual inputs and refuses non-matching routes',()=>{
+ const {familyVideoProtocol}=require('../src/renderer/lib/video-family-presets.ts');
+ for(const model of ['cc-sd2-mini-480','ch1307-sd-2.5-720p','cc-sd2.6-4k']){
+  const protocol=familyVideoProtocol(model),resolution=protocol.parameterOptions.qualities[0];
+  const probe={type:'seedanceNode',data:{seedanceMode:'official',seedanceModel:model,videoModelProtocolBindings:{[model]:'family'},modelProtocolRegistry:{family:protocol}}};
+  const inspect=types=>describeApplicationGeneration('video',{model,prompt:'QA',resolution,duration:8,aspectRatio:'9:16'},{...config,models:[model],probe,protocolBindings:probe.data.videoModelProtocolBindings,registry:probe.data.modelProtocolRegistry,canvasReferenceTypes:types});
+  const r=inspect(['image']);assert.equal(r.parameters.aspectRatio,'9:16');assert.equal(r.parameters.duration,8);
+  const body=Object.fromEntries(r.requestPreview.fields.map(x=>[x.name,x.value]));
+  assert.equal(body.ratio||body.aspect_ratio,'9:16');assert.equal(body.resolution,resolution.toLowerCase());assert.equal(Number(body.seconds),8);
+  if(model.startsWith('cc-'))assert.equal(inspect(['image','audio']).mediaCount,2);
+  else assert.throws(()=>inspect(['image','audio']),{code:'OPERATION_MEDIA_UNSUPPORTED'});
+ }
+});

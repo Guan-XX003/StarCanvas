@@ -1,6 +1,7 @@
 import {resolveMediaModelContract} from './media-model-contract';
 import {canvasNodePlanCapability,initializeCanvasPlanNode} from './canvas-plan-capabilities';
 import {parseSeedanceList} from './model-binding';
+import { ccReferenceLimits } from './video-family-presets';
 import { isSeedanceVideo } from './video-model-routing';
 import {normalizeVideoAspectRatioValue} from './video-aspect-ratio';
 import {resolveVideoRequestProfile} from './video-request-profile';
@@ -37,21 +38,29 @@ export function describeApplicationGeneration(kind:string,args:any,configuration
  if(typeof url!=='string'||!/^https?:\/\//i.test(url)||typeof key!=='string'||!key.trim())fail('OPERATION_CONFIGURATION_REQUIRED');
  let genericVideoProfile:any=null,genericVideoType='';
  if(kind==='video'){
-  if(isSeedanceVideo(model))fail('OPERATION_MODEL_UNAVAILABLE');
+  const jimeng=configuration.probe?.type==='seedanceNode';
+  if(isSeedanceVideo(model)!==jimeng||jimeng&&configuration.probe.data.seedanceMode!=='official')fail('OPERATION_MODEL_UNAVAILABLE');
   const profile=normalizeVideoRequestProfile(resolveVideoRequestProfile({modelName:model,baseUrl:url,protocol:contract.protocol,profiles:configuration.probe?.data?.videoModelRequestProfiles}),{modelName:model,apiUrl:url,category:'video'});
   let directArk=false;try{directArk=new URL(url).hostname.toLowerCase()==='ark.cn-beijing.volces.com';}catch{}
-  const specialized=/^(?:doubao-)?seedance(?:-2(?:\.|-)?0|-2-0)/i.test(model)||/^doubao-seedance-2-5(?:-|$)/i.test(model)&&directArk&&!contract.protocol;
+  const specialized=jimeng&&(directArk||!['json-video','openai-video','multipart-video'].includes(contract.protocol?.requestType));
+  if(specialized){
+   // A native request must not silently fall back to an unrelated Ark account.
+   if(!directArk||!contract.apiConfig)fail('OPERATION_CONFIGURATION_REQUIRED');
+   if(counts.image>9||counts.video>3||counts.audio>3||counts.audio&&!counts.image&&!counts.video)fail('OPERATION_MEDIA_UNSUPPORTED');
+  }
   if(profile.blockedReason||!specialized&&!profile.requestType&&(!contract.apiConfig?.protocolFormat||contract.apiConfig.protocolFormat==='auto'))fail('OPERATION_CONFIGURATION_REQUIRED');
   if(profile.requiresReferenceImage&&!counts.image||profile.requiresReferenceVideo&&!counts.video||profile.requiresAnyReference&&!counts.image&&!counts.video)fail('OPERATION_MEDIA_SCOPE_REQUIRED');
   if(mediaTypes.length&&profile.mediaConditioningSupported===false)fail('OPERATION_MEDIA_UNSUPPORTED');
   if(!specialized){genericVideoProfile=profile;genericVideoType=profile.requestType||contract.apiConfig?.protocolFormat||'';if(!['json-video','openai-video','multipart-video'].includes(genericVideoType))fail('OPERATION_CONFIGURATION_REQUIRED');}
-  // Match the normal sender: its current JSON branch sends images only and
-  // sends only the first unless array mode is configured. Never silently drop
-  // a supplied video/audio or an additional image after paid confirmation.
+  // Mirror the sender's explicit family media contract and per-model caps.
+  // Other JSON senders cannot carry arbitrary audio/video fields.
   if(genericVideoProfile){
-   if(genericVideoType!=='multipart-video'&&(counts.video||counts.audio))fail('OPERATION_MEDIA_UNSUPPORTED');
+   const limits=jimeng&&contract.protocol?.familyVideoControls?ccReferenceLimits(model):undefined;
+   const multi=limits&&['json-video','openai-video'].includes(genericVideoType)&&profile.referenceImageAsArray&&profile.referenceImageMode==='url'&&profile.fieldMapping?.referenceImage==='images';
+   if(limits&&(counts.image>limits[0]||counts.video>limits[1]||counts.audio>limits[2]))fail('OPERATION_MEDIA_UNSUPPORTED');
+   if(!multi&&genericVideoType!=='multipart-video'&&(counts.video||counts.audio))fail('OPERATION_MEDIA_UNSUPPORTED');
    if(genericVideoType!=='multipart-video'&&counts.image>1&&profile.referenceImageAsArray!==true)fail('OPERATION_PARAMETER_UNAVAILABLE');
-   if(counts.audio&&(!profile.fieldMapping?.referenceAudio||counts.audio>1))fail('OPERATION_MEDIA_UNSUPPORTED');
+   if(!multi&&counts.audio&&(!profile.fieldMapping?.referenceAudio||counts.audio>1))fail('OPERATION_MEDIA_UNSUPPORTED');
    if(profile.referenceMediaAggregation&&Array.isArray(profile.referenceMediaKinds)&&mediaTypes.some(type=>type!=='audio'&&!profile.referenceMediaKinds.includes(type)))fail('OPERATION_MEDIA_UNSUPPORTED');
   }
  }
@@ -79,6 +88,16 @@ export function describeApplicationGeneration(kind:string,args:any,configuration
    if(mode==='quality'&&(!fields.aspectRatio||fields.aspectRatio==='Auto'))fields.aspectRatio=choose(options.aspectRatio||[],'1:1');
    effective={...effective,size:mode==='resolution'?fields.imageResolution:fields.imageSize,...(mode==='quality'?{aspectRatio:fields.aspectRatio}:{})};
    if(mode==='resolution')delete effective.aspectRatio;
+  }else if(probe.type==='seedanceNode'){
+   const exact=!options.selectedResolution;
+   if(!args.resolution||!args.aspectRatio||!Number.isInteger(args.duration)||args.duration<=0)fail('OPERATION_PARAMETER_UNAVAILABLE');
+   fields.size=choose(options.size,exact?args.resolution:args.aspectRatio);
+   fields.selectedSeconds=choose(options.selectedSeconds,String(args.duration));
+   if(!exact)fields.selectedResolution=choose(options.selectedResolution,args.resolution);
+   Object.assign(fields,{seedanceMode:'official',seedanceSelectedModel:model,seedanceModelManual:true,
+    generateAudio:node.data.generateAudio!==false,watermark:node.data.watermark===true,enableWebSearch:false});
+   effective={...effective,resolution:exact?fields.size:fields.selectedResolution,duration:Number(fields.selectedSeconds),
+    aspectRatio:exact?normalizeVideoAspectRatioValue('',fields.size):fields.size};
   }else{
    const mode=/^\d+x\d+$/i.test(args.resolution)?'exact-resolution':'ratio-quality';fields.videoParameterMode=choose(options.videoParameterMode,mode);
    if(mode==='exact-resolution')fields.size=choose(options.size,args.resolution);else fields.selectedVideoQuality=choose(options.selectedVideoQuality,args.resolution);

@@ -387,6 +387,13 @@ export const WanJuanTtsMusicNode = reactMemo(({
       let wanJuanTtsModelManualRef = useRef(nodeData.wanjuanTtsModelManual === !0),
         wanJuanMusicModelManualRef = useRef(nodeData.wanjuanMusicModelManual === !0);
       const wanjuanTtsAudioMedia = useWanJuanMediaBudget(`audio`, nodeId, !!data.audioUrl && !!selected);
+      // Synchronize edits applied to an already mounted node (including plan undo).
+      useEffect(() => {
+        if(data.audioMode!=='tts')return;
+        setPrompt(data.prompt??'');setTtsModel(data.ttsModel??'');setVoice(data.voice??'alloy');
+        setWanJuanTtsFormat(data.responseFormat??'mp3');setWanJuanTtsSpeed(data.speed??'1');
+        setWanJuanTtsInstructions(data.instructions??'');
+      },[data.audioMode,data.prompt,data.ttsModel,data.voice,data.responseFormat,data.speed,data.instructions]);
       useEffect(() => {
         updateNodeData(nodeId, {
           mode: mode,

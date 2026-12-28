@@ -150,3 +150,20 @@ test('closing a proposal does not disable observation for a still-undoable appli
  f.state.nodes[0].data.text='LATER_MANUAL';f.controller.observe();f.state.nodes[0].data.text='PRIVATE_TEXT';
  rejects(()=>f.controller.undo(p.planId),'PLAN_UNDO_CONFLICT');
 });
+
+test('disconnect requires one captured, unambiguous, idle connection and rejects partial rewiring',()=>{
+ const remove={op:'disconnect',source:'old-image',target:'old-text'};
+ for(const scenario of ['missing','duplicate','hidden','busy','temporary','invalid-next-step']){
+  const f=fixture(),edge={id:'edge',source:remove.source,target:remove.target};
+  if(scenario!=='missing')f.state.edges.push(edge);
+  if(scenario==='duplicate')f.state.edges.push({...edge,id:'edge2'});
+  if(scenario==='temporary')edge.id='ghost-edge';
+  if(scenario==='hidden')f.state.nodes[0].selected=false;
+  if(scenario==='busy')f.state.nodes[0].data.loading=true;
+  const before=canvasPlanStateSignature(f.state),read=f.controller.capture();
+  const ops=scenario==='invalid-next-step'?[remove,{op:'connect',source:'old-text',target:'old-image'}]:[remove];
+  rejects(()=>f.controller.preview(read.ticketId,proposal(ops)),
+    scenario==='hidden'?'PLAN_NODE_OUT_OF_SCOPE':scenario==='busy'?'PLAN_NODE_BUSY':'PLAN_CONNECTION_UNSUPPORTED');
+  assert.equal(f.commits,0);assert.equal(canvasPlanStateSignature(f.state),before);
+ }
+});

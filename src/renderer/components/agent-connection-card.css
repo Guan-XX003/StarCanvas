@@ -1,0 +1,20 @@
+.sc-connect { color: var(--wj-text); font-size: 13px; }
+.sc-connect .wanjuan-settings-card-body { display: grid; gap: 12px; padding: 16px; }
+.sc-connect header, .sc-connect-options, .sc-connect button { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.sc-connect header strong { flex:1; font-size:14px; }
+.sc-connect button { padding: 7px 12px; border:1px solid var(--wj-disclosure-border); border-radius:9px; background:var(--wj-disclosure-bg); color:var(--wj-disclosure-text); font-size:12px; cursor:pointer; }
+.sc-connect button:hover { background:var(--wj-disclosure-hover-bg); }
+.sc-connect button[aria-pressed=true] { border-color:var(--wj-accent); background:color-mix(in srgb,var(--wj-accent) 14%,transparent); }
+.sc-connect button:disabled { opacity:.6; cursor:wait; }
+.sc-connect p, .sc-connect small { margin:0; color:var(--wj-muted); line-height:1.65; }
+.sc-connect small { font-size:12px; }
+.sc-connect [role=status]:empty { display:none; }
+.sc-connect textarea { width:100%; font:12px/1.5 monospace; }
+.sc-connect-list { display:grid; gap:10px; }
+.sc-connect-row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:12px; border:1px solid var(--wj-disclosure-border); border-radius:12px; }
+.sc-connect-row > div { display:grid; gap:3px; min-width:140px; flex:1; overflow-wrap:anywhere; }
+.sc-connect button[data-primary=true] { background:var(--wj-accent); color:var(--wj-accent-contrast,#17191d); font-weight:600; }
+.sc-connect button[data-primary=true]:hover { filter:brightness(1.08); }
+.sc-connect summary { cursor:pointer; font-size:12px; color:var(--wj-muted); }
+.sc-connect details > * + * { margin-top:10px; }
+.sc-connect [role=status]:not(:empty) { line-height:1.65; border-inline-start:2px solid var(--wj-accent); padding-inline-start:10px; }

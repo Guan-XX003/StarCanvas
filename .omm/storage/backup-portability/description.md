@@ -68,3 +68,11 @@ The optional incomplete flag is accepted only on assistant/model text without
 execution proof. Completed-pair model context never includes this partial text;
 password backup/copy import preserves its incomplete label rather than silently
 turning it into a completed reply. Live token state itself is not serialized.
+
+The agent's project checkpoints are separate from portable export. On explicit
+review application-library-actions.ts flushes the interactive save owner, copies
+embedded asset values, and checksums a project-scoped localforage record.
+External files remain references. Copy restoration remaps node and asset IDs,
+detaches prior tasks, and appends a fresh project through the restore journal.
+Live metadata edits and copies recheck scope under the write lock and release
+the barrier after commit. Full imports retain their reload requirement.

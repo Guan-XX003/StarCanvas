@@ -6,7 +6,7 @@ const crypto=require('node:crypto');
 function createApplicationMediaBroker({call,output,input,now=Date.now}){
  const scopes=new Map(),exports=new Set();let epoch=0;
  async function prepare(value){
-  const preparingEpoch=epoch,ids=value.request.operation.startsWith('generation.')?value.request.arguments.references||[]:[],authority={actor:value.actor,projectId:value.request.projectId};
+  const preparingEpoch=epoch,ids=value.request.operation.startsWith('generation.')||value.request.operation==='canvas.media.place'?value.request.arguments.references||[]:[],authority={actor:value.actor,projectId:value.request.projectId};
   if(ids.length&&!input)fail('OPERATION_MEDIA_UNSUPPORTED');
   const referenceMedia=ids.map(id=>input.metadata(id,authority)),mediaExecutionKey=ids.length?crypto.randomBytes(32).toString('hex'):'';
   const review=await call('prepare',ids.length?{...value,referenceMedia,mediaExecutionKey}:value);

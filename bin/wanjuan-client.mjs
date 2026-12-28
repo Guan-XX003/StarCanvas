@@ -78,6 +78,8 @@ async function requestWithInfo(info, method, endpoint, body, timeoutMs,operation
       headers: {
         authorization: `Bearer ${info.token}`,
         connection: "close",
+        ...(method==='GET' && endpoint.startsWith('/v1/operations/') && /^[0-9a-f]{24}$/.test(process.env.STARCANVAS_SKILL_ID||'')
+          ? {'x-starcanvas-skill':process.env.STARCANVAS_SKILL_ID} : {}),
         ...(body ? { "content-type": "application/json" } : {}),
         ...(operationReceipt ? {"x-starcanvas-operation-receipt":String(operationReceipt)} : {}),
         ...(idempotencyKey ? {'idempotency-key':idempotencyKey}:{}),

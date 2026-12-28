@@ -116,7 +116,7 @@ async function inspectMcp() {
   if (!exit) { mcp.kill("SIGTERM"); throw new Error("MCP shutdown unconfirmed"); }
   assert.equal(exit.code,0);
   assert.equal(replies.get(1)?.result?.serverInfo?.name, "starcanvas");
-  assert.equal(replies.get(2)?.result?.tools?.length, 14);
+  assert.equal(replies.get(2)?.result?.tools?.length, 32);
   for (const name of ["starcanvas_submit_operation", "starcanvas_get_operation", "starcanvas_cancel_operation", "starcanvas_import_media", "starcanvas_export_task"]) assert(replies.get(2).result.tools.some(tool => tool.name === name));
   assert.equal(replies.get(2)?.result?.tools?.every((tool) => tool.name.startsWith("starcanvas_")), true);
 }
@@ -145,8 +145,116 @@ async function inspectMcp() {
       assert.equal(denied.permission, "media.export");
       assert.equal(fs.existsSync(mediaRoot), false, "未获应用端确认时不能借旧测试入口写入媒体");
     }
+    const waitProjectRequest = async (handle, expected) => {
+      for(let i=0;i<30;i++){
+        const {request}=runCli(['operation','get',handle.request.id,'--receipt',handle.receipt]);
+        if(request.status===expected)return request;
+        if(request.status==='failed')throw Error(request.code);
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      throw Error('Project request timeout');
+    };
+    const listing = await waitProjectRequest(runCli(['project','list']),'completed');
+    const current = listing.result.projects.find(p=>p.active);
+    assert.ok(current);
+    const connectors = require('../electron/main/agent-connection.cjs');
+    const options = {executable:command,cliRoot,userData:userDataPath};
+    const checked = await connectors.probeConnection(options);
+    assert.deepEqual(checked,{ok:true,toolCount:32,active:true});
+    const healthy = {ok:true,ready:true,projectsReadable:true,active:true};
+    assert.deepEqual(runCli(['doctor']),healthy);
+    const kitFolder = path.join(tempRoot,'技能 测试');
+    const archivePath = path.join(tempRoot,'starcanvas.zip');
+    fs.writeFileSync(archivePath,connectors.agentKit('doubao',options));
+    await require('unzipper').Open.file(archivePath).then(zip=>zip.extract({path:kitFolder}));
+    const script = path.join(kitFolder,'scripts','run.mjs');
+    const doctor = spawnSync(process.execPath,[script,'doctor'],{
+      cwd:kitFolder,encoding:'utf8',timeout:15000,env:{...process.env,STARCANVAS_AUTOMATION_FILE:path.join(tempRoot,'absent')}});
+    assert.equal(doctor.status,0,doctor.stderr);
+    assert.deepEqual(JSON.parse(doctor.stdout),healthy);
+    assert.equal(fs.realpathSync(runCli(['connect']).mcpServers.starcanvas.args[0]),fs.realpathSync(mcpPath));
+    const workKit=await require('unzipper').Open.buffer(connectors.agentKit('workbuddy',options));
+    const savedConfig=JSON.parse(await workKit.files.find(f=>f.path==='mcp.json').buffer());
+    assert.deepEqual(savedConfig,connectors.connectionFor(options));
+    console.log('PASS local desktop MCP, project readback, isolated Doubao skill CLI');
+    if(process.platform==='darwin'){
+      const skills=require('../electron/main/agent-skill-install.cjs');
+      const home=path.join(tempRoot,"User's 测试 $HOME");
+      const appData=path.join(home,'Library','Application Support');
+      const doubao=path.join(appData,'DoubaoWork','Default','.doubaowork','agent_mode','workspace','.user_skills');
+      fs.mkdirSync(doubao,{recursive:true});
+      fs.mkdirSync(path.join(home,'.workbuddy'));
+      const local={...options,home,appData,platform:'darwin'};
+      const targets=skills.scan(local);
+      assert.equal(targets.length,2);
+      for(const target of targets){
+        assert.deepEqual(await skills.install(local,target.id),{ok:true,reused:false});
+        const cwd=path.join(target.host==='workbuddy'?path.join(home,'.workbuddy','skills'):doubao,'starcanvas');
+        function skill(args,input){
+          const res=spawnSync('/bin/sh',['scripts/starcanvas.sh',...args],{
+            cwd,env:{HOME:home,PATH:'/usr/bin:/bin'},input,encoding:'utf8',timeout:15000});
+          assert.equal(res.status,0,res.stderr);
+          return JSON.parse(res.stdout);
+        }
+        assert.deepEqual(skill(['doctor']),healthy);
+        assert.equal(skill(['tools']).length,32);
+        const handle=skill(['call','starcanvas_list_projects']);
+        const query=()=>skill(['call','starcanvas_get_operation','-'],JSON.stringify({id:handle.request.id,receipt:handle.receipt})).request;
+        let op=query();
+        for(let i=0;op.status!=='completed'&&i<10;i++){await new Promise(r=>setTimeout(r,100));op=query();}
+        assert.deepEqual(op.result.projects,listing.result.projects);
+        assert.deepEqual(await skills.install(local,target.id),{ok:true,reused:true});
+      }
+      console.log('PASS isolated Doubao Work + WorkBuddy installers, bundled runtime, 32 tools, project readback and reuse');
+    }
+    const pending = runCli(['project','create','--project',current.id,'--name','Offline QA','--request-id','qa-app-project-create-0001']);
+    await waitProjectRequest(pending,'awaiting_confirmation');
+    runCli(['operation','cancel',pending.request.id,'--receipt',pending.receipt]);
+    const unchanged = await waitProjectRequest(runCli(['project','list']),'completed');
+    assert.deepEqual(unchanged.result.projects,listing.result.projects);
+    const canvas=(action,args={})=>runCli(['canvas',action,'--json',JSON.stringify({
+      projectId:current.id, ...args, ...(action==='read'?{}:{idempotencyKey:'qa-app-canvas-'+action+'-0001'}),
+    })]);
+    const snapshot = (await waitProjectRequest(canvas('read',{scope:'structure'}),'completed')).result;
+    for(const action of ['resources','backups','backup']){
+      const local=canvas(action);
+      await waitProjectRequest(local,'awaiting_confirmation');
+      runCli(['operation','cancel',local.request.id,'--receipt',local.receipt]);
+      await waitProjectRequest(local,'cancelled');
+    }
+    const operations = [
+      {op:'create',key:'brief',kind:'text',position:{x:0,y:0},fields:{text:'QA still life'}},
+      {op:'create',key:'still',kind:'image',position:{x:950,y:0},fields:{prompt:'QA mug'}},
+      {op:'create',key:'clip',kind:'seedance',position:{x:2000,y:0},fields:{prompt:'QA motion'}},
+      {op:'create',key:'voice',kind:'audio',position:{x:950,y:950},fields:{voice:'alloy',speed:'1.25'}},
+      {op:'create',key:'score',kind:'music',position:{x:0,y:950},fields:{instrumental:'true',title:'QA'}},
+      {op:'connect',source:'brief',target:'still'},
+      {op:'connect',source:'still',target:'clip'},
+      {op:'connect',source:'brief',target:'voice'},
+      {op:'connect',source:'brief',target:'score'},
+    ];
+    const preview = (await waitProjectRequest(canvas('preview',{ticketId:snapshot.ticketId,operations}),'completed')).result;
+    assert.equal(preview.counts.connected,4);
+    assert.equal(preview.counts.created,5);
+    assert.equal(preview.effectiveNodes.find(n=>n.type==='musicNode').parameters.instrumental,'true');
+    assert.equal(preview.effectiveNodes.find(n=>n.type==='audioNode').parameters.speed,'1.25');
+    assert.ok(preview.nodeIdsByKey.still);
+    await waitProjectRequest(canvas('preflight',{planId:preview.planId}),'completed');
+    const apply = canvas('apply',{planId:preview.planId});
+    await waitProjectRequest(apply,'awaiting_confirmation');
+    runCli(['operation','cancel',apply.request.id,'--receipt',apply.receipt]);
+    await waitProjectRequest(apply,'cancelled');
+    const workflow=canvas('workflow',{operations,targets:['clip','voice','score'],exports:['clip']});
+    const waiting=await waitProjectRequest(workflow,'awaiting_confirmation');
+    assert.equal(waiting.workflow.stage,'apply');
+    assert.deepEqual(waiting.workflow.order,['still','clip','voice','score']);
+    runCli(['operation','cancel',workflow.request.id,'--receipt',workflow.receipt]);
+    await waitProjectRequest(workflow,'cancelled');
+    const after = (await waitProjectRequest(canvas('read',{scope:'structure'}),'completed')).result;
+    assert.deepEqual(after.nodes,snapshot.nodes);
+    assert.deepEqual(after.edges,snapshot.edges);
     await inspectMcp();
-    console.log(`automation ${mode} app: status/models/tasks and MCP initialize/tools/list passed`);
+    console.log(`automation ${mode} app: projects, canvas preview/preflight/cancellation and MCP initialize/tools/list passed`);
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
     await Promise.race([

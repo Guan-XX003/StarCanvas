@@ -1,8 +1,10 @@
+import {createLibraryActions} from '../lib/application-library-actions';
+import {prepareProjectAction} from '../lib/application-project-actions';
 import {useLayoutEffect,useRef} from 'react';
 import {createApplicationOperationDispatcher} from '../lib/application-operations';
 import {sharedAssistantWorkspaceClient} from './useAssistantWorkspace';
 import {createApplicationLocalActions} from '../lib/application-local-actions';
-import {createApplicationTaskReader} from '../lib/application-task-records';
+import {applicationTaskRecordSnapshot,createApplicationTaskReader} from '../lib/application-task-records';
 import {createApplicationTaskExportPlans} from '../lib/application-task-export';
 import {wanjuanAutomationFileUrl} from '../lib/automation-result';
 
@@ -25,13 +27,30 @@ export function useApplicationOperations({projectId,projects,canvasRef,localActi
   });localController.current=local;
   const observer=new MutationObserver(()=>{if(latest.current.localActions)local.observe();});
   observer.observe(document.documentElement,{attributes:true,attributeFilter:['class','data-wanjuan-theme-persistence-revision','data-wanjuan-language-persistence-revision','data-wanjuan-auto-download-persistence-revision']});
+  const library=createLibraryActions(()=>({
+   ...latest.current.localActions.projectState(),projects:latest.current.projects,projectId:latest.current.projectId,
+   canvas:latest.current.canvasRef.current,
+  }));
+  const actions = {
+   prepare(operation:string,args:any) {
+    if(operation==='projects.create'||operation==='projects.open') {
+     return prepareProjectAction(()=>({
+      ...latest.current.localActions.projectState(),
+      projects:latest.current.projects,projectId:latest.current.projectId,
+     }),operation,args);
+    }
+    if(operation.startsWith('library.')||operation.startsWith('projects.'))return library(operation,args);
+    return local.prepare(operation,args);
+   }
+  };
   const dispatcher=createApplicationOperationDispatcher({
    getProjectId:()=>latest.current.projectId,getProjects:()=>latest.current.projects,
    getCanvas:()=>{const c=latest.current.canvasRef.current;return c?.projectId===latest.current.projectId?c.plans:null;},
    getAutomation:()=>(globalThis as any).__wanjuanAutomation,
    getInternalScope:owner=>sharedAssistantWorkspaceClient().operationScope(owner),
-   getLocalActions:()=>latest.current.localActions?local:null,
+   getLocalActions:()=>latest.current.localActions?actions:null,
    getTaskReader:()=>taskReader,
+   getWorkflowRecords:()=>applicationTaskRecordSnapshot(latest.current.taskRecords),
    getTaskExporter:()=>taskExporter,
    async consume(id,nonce){const reply=await bridge.applicationOperationConsume(id,nonce);if(!reply?.ok)throw Object.assign(new Error('Operation refused'),{code:reply?.code});return reply.value;},
   });

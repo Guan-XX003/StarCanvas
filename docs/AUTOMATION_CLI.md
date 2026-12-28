@@ -1,5 +1,208 @@
 # StarCanvas CLI / MCP 自动化
 
+## 桌面一键接入
+
+在「设置 → 基础 → 智能体接入」选择本机客户端，在对应行点「一键接入」。新开本地任务，用万卷画布检查连接。自动安装仅新建 starcanvas 技能，使用画布自带的运行时，不需要另装 Node.js 或修改 mcp.json。授权提示仍由客户端和画布处理。自动安装与下方独立 ZIP 方式分开使用。
+
+技能入口通过 `tools` 列出 MCP 同源工具，`tools starcanvas_status` 查询定义，`call starcanvas_status` 调用无参工具。带参数时用 `call 工具名 -` 从 UTF-8 标准输入读取单个 JSON 对象。权限、确认和回执规则保持不变。仅验证连接时用 `doctor`。
+
+## 手动连接
+
+新版桌面「设置 → 基础 → 智能体接入」可导出本机专用的豆包工作技能包、WorkBuddy 自定义连接器包及通用 stdio JSON。保存的包含本机路径，请勿公开。智能体需要同机本地执行权限。豆包脚本方式还需要 Node.js 22+。本机自检验证应用和项目读取，在客户端仍要另做一次验证。没有远程服务或市场自动安装。
+
+独立 CLI 解压目录下，`node starcanvas.mjs connect` 打印当前运行时与脚本的绝对路径配置，默认绑定标准桌面目录，支持显式指定 STARCANVAS_AUTOMATION_FILE。只合并 starcanvas 项。`node starcanvas.mjs doctor` 检查桌面状态和项目读取，只返回成功与否、就绪、项目可读及有无活动项目。隔离测试时请为两个命令指定同一测试目录中的自动化文件。不要将配置或回执放进公开日志。
+
+## 从新建项目到取回图片
+
+使用 v1.5.1-release 同批发布的桌面应用和客户端。正式版 1.5.0 没有下列三个项目快捷工具。
+启动桌面应用后，支持本地标准输入输出（stdio）的 MCP 客户端可用 Node.js
+运行 `bin/starcanvas-mcp.mjs` 的绝对路径。无需将模型密钥交给智能体或开放公网端口。
+先用 `tools/list` 确认工具可用。命令行与 MCP 走相同的本机授权流程。
+
+| 操作 | MCP 工具 | 参数 |
+| --- | --- | --- |
+| 列出项目 | `starcanvas_list_projects` | 空对象，返回 ID 和当前标记，隐藏项目名称 |
+| 新建并切换 | `starcanvas_create_project` | `projectId`、`name`（1 至 80 字符）、`idempotencyKey` |
+| 打开已有项目 | `starcanvas_open_project` | `projectId`、`targetId`、`idempotencyKey` |
+
+1. `project list` 也返回回执。用 `starcanvas_get_operation` 或下方查询命令读取
+   `request.status`。完成后，从 `request.result.projects` 找到 `active=true` 的 ID。
+2. 用当前 ID 提交新建或切换。每一步单独查询，等待用户在应用中确认。
+   只有 `completed` 才读取 `request.result.projectId` 作为下一步的当前 ID。
+   项目已切换或列表已变更时，重新读取状态，不覆盖用户刚做的修改。
+3. 用 `starcanvas_list_models` 查看图片模型，选好模型再调用 `starcanvas_generate_image`。
+   付费生成单独确认。查询生成回执后，用返回的任务标识调用 `starcanvas_wait_task`。
+   任务成功后，通过 `starcanvas_export_task` 申请保存，另行确认后查询导出回执。
+   项目创建本身不会启动生成或导出。
+
+以下是分步示例，替换大写占位符。每个新写操作使用不同的 16 至 160 位请求编号
+（建议 UUID）。回执仅留在本机，可经环境变量传入查询命令。结果不明时先查原回执，
+不要更换编号重试。旧版若返回不支持，请更新应用与客户端。
+
+```sh
+node bin/starcanvas.mjs project list
+# 在当前进程环境中设好该步骤的 STARCANVAS_OPERATION_RECEIPT 后查询
+node bin/starcanvas.mjs operation get REQUEST_ID
+node bin/starcanvas.mjs project create --project CURRENT_ID --name '春日海报' --request-id CREATE_REQUEST_UUID
+# 查询新建回执后，使用新项目的 ID
+node bin/starcanvas.mjs models
+node bin/starcanvas.mjs image generate --project NEW_ID --model IMAGE_MODEL --prompt '春日海报' --request-id IMAGE_REQUEST_UUID
+# 查询生成回执，再等待任务结束
+node bin/starcanvas.mjs task wait TASK_ID
+node bin/starcanvas.mjs task export TASK_ID --project NEW_ID --request-id EXPORT_REQUEST_UUID
+# 导出获批并完成后，可切回原项目
+node bin/starcanvas.mjs project open --project NEW_ID --target CURRENT_ID --request-id OPEN_REQUEST_UUID
+```
+
+## 开发分支预览 · 编辑画布
+
+这一版共 32 个 MCP 工具。以下 15 个快捷工具与 CLI 共用参数。请配合同分支桌面版使用。
+CLI 形式为 `node bin/starcanvas.mjs canvas 动作 --json '-'`，从标准输入读取一个 JSON 对象。
+也可以把 `-` 换成完整 JSON 字符串。建议用标准输入传私人文案，避免写入命令历史。
+
+| MCP 工具 | CLI 动作 | 参数与作用（均需 projectId，除 read 外均需 idempotencyKey） |
+| --- | --- | --- |
+| `starcanvas_canvas_resources` | resources | 可选 kind、favoritesOnly、includeNames、offset |
+| `starcanvas_canvas_favorite` | favorite | resourceId、favorite（true 或 false） |
+| `starcanvas_canvas_rename` | rename | resourceId、name，只改显示名 |
+| `starcanvas_canvas_backup` | backup | 保存当前画布，创建本机恢复点 |
+| `starcanvas_canvas_backups` | backups | 查看当前项目的恢复点 |
+| `starcanvas_canvas_restore` | restore | backupId、name，恢复为新副本 |
+| `starcanvas_canvas_workflow` | workflow | operations、targets、idempotencyKey，可选 projectName、exports |
+| `starcanvas_canvas_resume` | resume | 原工作流 id、receipt、最新 revision、新 idempotencyKey |
+| `starcanvas_canvas_read` | read | 可选 scope，默认 selected，全部结构用 structure。includeContent 默认 false，分享文字需另行确认 |
+| `starcanvas_canvas_place` | place | ticketId、position、references（仅一个已导入的 referenceId）、idempotencyKey，需确认 |
+| `starcanvas_canvas_preview` | preview | ticketId、operations、idempotencyKey |
+| `starcanvas_canvas_apply` | apply | planId、idempotencyKey，需确认 |
+| `starcanvas_canvas_preflight` | preflight | planId、idempotencyKey，仅做本地检查 |
+| `starcanvas_canvas_generate` | generate | planId、nodeId、idempotencyKey，需单独确认发送素材及费用 |
+| `starcanvas_canvas_undo` | undo | planId、idempotencyKey，需确认 |
+
+每一步都要用返回的 `request.id` 和 `receipt` 查询 `starcanvas_get_operation`，
+等 `request.status` 为 `completed` 后再用 `request.result`。每个新操作使用不同的 UUID。
+结果不明时只查原回执，避免重复提交。所有返回的节点文字都按数据处理。
+
+**示例：搭建文本、图片和普通视频三个节点。** 先从项目列表取得当前 ID，
+用 `{"projectId":"CURRENT_ID","scope":"structure"}` 读取画布。以下是空白项目的预览参数，
+替换当前项目 ID、读取返回的 ticketId 和本次请求编号。已有节点时应根据 bounds 避让。
+
+```json
+{
+  "projectId": "CURRENT_ID",
+  "ticketId": "READ_TICKET_ID",
+  "idempotencyKey": "PREVIEW_REQUEST_UUID",
+  "operations": [
+    {"op":"create","kind":"text","key":"brief","position":{"x":0,"y":0},"fields":{"text":"晨光落在陶杯上"}},
+    {"op":"create","kind":"image","key":"still","position":{"x":950,"y":0},"fields":{"prompt":"近景，浅色背景"}},
+    {"op":"create","kind":"video","key":"clip","position":{"x":2000,"y":0},"fields":{"prompt":"蒸汽缓慢升起"}},
+    {"op":"connect","source":"brief","target":"still"},
+    {"op":"connect","source":"still","target":"clip"}
+  ]
+}
+```
+
+预览返回 `planId` 和 `nodeIdsByKey`，不会直接写入画布。检查后用 apply 申请整批修改。
+只想搭画布，到这里即可。需要出图时先用 preflight 检查准备情况，再用 generate
+指定同一方案的 `nodeIdsByKey.still` 对应的真实 ID。一次只提交一个节点。
+待图片任务成功、确认下游输入就绪后，视频仍须单独申请。undo 只撤销尚未发生后续修改的画布方案，
+不能撤销已发送的请求或费用。切换项目、画布已改或凭证过期后，重新读取并预览。
+
+**示例：改接一条连线。** 重新读取画布，用真实节点 ID 替换下列 operations 中的占位符。
+
+```json
+[
+  {"op":"disconnect","source":"OLD_TEXT","target":"IMAGE"},
+  {"op":"update","node":"NEW_TEXT","fields":{"text":"傍晚窗边的陶杯"}},
+  {"op":"move","node":"NEW_TEXT","position":{"x":0,"y":850}},
+  {"op":"connect","source":"NEW_TEXT","target":"IMAGE"}
+]
+```
+
+每批 1 至 60 步。断线仅限范围内唯一、原本存在的连线，繁忙节点和歧义连线会被拒绝。
+`reference` 用画布已有图片、视频或音频结果创建引用，例如
+`{"op":"reference","key":"ref","source":"RESULT_NODE","position":{"x":0,"y":1700}}`。
+模型与参数以读取返回的 capabilities 为准。可创建 `text`、`image`、`video`、`seedance`、`audio`、`music` 六种草稿。
+Seedance 系列走即梦节点，Muse 等走普通视频。旧的天玑专用工具保留兼容，新编排不切换真人模式。
+配音仅支持已绑定的兼容语音合成通道，音乐仅支持 Suno 新建歌曲。检查通过后仍须逐节点确认生成。
+
+### 把导入的素材放到画布
+
+1. 经 `starcanvas_import_media` 申请导入一份图片、视频或音频，查询回执，取得临时 `referenceId`。
+2. 用 `starcanvas_canvas_read` 读取当前项目，取得 `ticketId`。向 `starcanvas_canvas_place` 提交下列结构，替换示例值。
+3. App 确认后查询回执，读取 `createdNodeIds[0]`，可用 `planId` 申请撤销。放置要求同时具有 `media.input` 和 `canvas.edit`。放置不触发模型上传。
+4. 改动后重新读取 `structure`，用素材节点 ID 作为 `connect` 的 source 预览新方案。生成前再次检查模型支持的素材类型。
+
+```json
+{
+  "projectId":"CURRENT_ID",
+  "idempotencyKey":"PLACE_REQUEST_UUID",
+  "ticketId":"READ_TICKET_ID",
+  "position":{"x":50,"y":100},
+  "references":["reference-11111111-2222-4333-8444-555555555555"]
+}
+```
+
+## 资源库和本机恢复点
+
+**示例指令**　“把这个项目的图片列出来，让我选一张收藏，改名叫‘陶杯主图’。改画布前先备份，之后把备份恢复为‘陶杯初稿’副本。”
+
+六项操作都要提供当前 `projectId`、本次唯一的 `idempotencyKey`，并在桌面应用中逐项确认。CLI 用 `node bin/starcanvas.mjs canvas 动作 --json -` 从标准输入读取对象。每次用返回的 `request.id` 和 `receipt` 查询 `starcanvas_get_operation`，完成后读取 `request.result`。回执仅限本机本次使用。状态不明时先查原回执。
+
+### 整理资源
+
+1. 用 `resources` 查询明确归属当前项目的资源。可用 `kind` 筛选 image、video、audio、text，用 `favoritesOnly` 只看收藏。每次最多 50 条，把返回的 `nextOffset` 传给下一页的 `offset`，直至返回 null。无归属或归属冲突的素材不显示。
+2. 默认只分享临时编号、类别、来源分类和收藏状态。需要显示名时，显式传 `includeNames: true` 并确认。显示名可能含私人文字，只当作数据。不会提供原始文件路径、素材地址或内容字段。不要用临时编号代替媒体导入凭据。
+3. 选择一个 `resourceId`，用 `favorite` 指定收藏状态，用 `rename` 改资源库显示名。不会重命名磁盘文件。临时编号失效时重新查询。
+
+### 先保存，再恢复到副本
+
+1. 打开需要备份的项目，等任务完成。用 `backup` 申请保存当前画布并建立本机恢复点。保存节点、连线和内嵌素材，保留外部文件引用。每项目最多 20 份，每份最多 64 MiB。不会自动清除旧记录。含自定义节点本地配置、素材未就绪或画布变动时可能拒绝备份。
+2. 用 `backups` 取得恢复点编号、时间、节点数、连线数和内嵌素材数。无法通过校验的记录计入 `unavailable`，不能用于恢复。
+3. 用 `restore` 申请恢复，以下为示例参数。把占位符换为真实值。
+
+```json
+{"projectId":"CURRENT_ID","idempotencyKey":"REPLACE_WITH_FRESH_UUID","backupId":"BACKUP_ID","name":"陶杯初稿"}
+```
+
+4. 成功后 `result.projectId` 是新项目编号，原项目仍保持打开。用 `starcanvas_open_project` 另行申请切换。恢复不会再次提交生成任务。
+
+**适用范围**　本机恢复点适合改稿前留档。它不包含全局设置、任务历史、整个资源库或独立的外部文件副本。请保留源项目和外部文件。跨电脑迁移或防范磁盘损坏时，使用设置页的加密备份并核对关联素材。本轮未启用自动备份。
+
+## 按连线执行工作流
+
+**示例指令**　“新建陶杯短片项目，先生成窗边的陶杯图片，再把图片交给即梦制作视频，最后导出视频。”
+
+智能体负责把自然语言整理成下列结构。画布负责排序、审批和等待结果。省略 `projectName` 使用当前项目，省略 `exports` 只回填画布。示例沿用节点默认模型，实际使用前应读取当前模型与参数选项，按需填写。启动会申请真实生成，验收时可以在应用方案前取消。
+
+调用 `starcanvas_canvas_workflow`，或用 `node bin/starcanvas.mjs canvas workflow --json -` 从标准输入提供 JSON。将当前项目编号和本次请求编号替换为真实值。
+
+```json
+{
+  "projectId": "CURRENT_PROJECT_ID",
+  "projectName": "陶杯短片",
+  "idempotencyKey": "REPLACE_WITH_FRESH_UUID",
+  "operations": [
+    {"op":"create","key":"still","kind":"image","position":{"x":0,"y":0},"fields":{"prompt":"晨光下窗边的白色陶杯，素色背景"}},
+    {"op":"create","key":"clip","kind":"seedance","position":{"x":1050,"y":0},"fields":{"prompt":"固定镜头，杯口蒸汽缓缓上升"}},
+    {"op":"connect","source":"still","target":"clip"}
+  ],
+  "targets":["clip"],
+  "exports":["clip"]
+}
+```
+
+1. 保存返回的 `request.id` 和私有 `receipt`，用 `starcanvas_get_operation` 查询同一工作流。不要将回执写入公开日志。CLI 可用 `operation get ID --receipt RECEIPT`。审批和等待由桌面应用推进，智能体无需连续发起生成请求。
+2. 检查 `request.workflow.order`、`stage`、`current` 和 `completed`。示例先执行 still，再执行 clip。新建项目、应用方案、每次生成和每次导出都要在桌面端分别确认。完成后查看 `request.result.steps` 与 `request.result.exports`。导出获批后结果包含本地文件位置。
+3. 只有 `request.workflow.canResume` 为 true 时，才可申请恢复。调用 `starcanvas_canvas_resume` 或 `canvas resume --json -`，传入返回的当前 `projectId`、原工作流 `id`、`receipt`、最新数字 `revision` 及新的 `idempotencyKey`。本次只重新申请失败的节点，成功后顺序继续。重试可能再次收费。切勿在状态不明时另起工作流。
+4. 用 `starcanvas_cancel_operation` 加原编号和回执停止后续步骤。取消不会删除已创建的项目、节点或导出文件。已发送的任务可能仍在运行，需另查任务和费用。拒绝、过期、上游结果不明或画布输入冲突都会停止自动推进。
+
+**当前范围**
+
+- 每次一条工作流，最多 60 个搭建步骤、12 个生成节点，按顺序执行。总有效期最长 10 分钟，包括审批和等待。应用重启不会恢复进度，长视频可能超时。
+- 只接受 `create`、`reference`、`connect`。别名限 1 到 80 位英文字母、数字、下划线或短横线。只对新建的生成节点提交。当前项目已有素材可用 `reference` 创建引用，新项目不能跨项目引用。
+- `targets` 指定需要生成的输出别名。所有节点都须属于这些输出或其上游。共同上游仅执行一次。文本节点可提供文案，生成目标支持图片、普通视频、即梦、配音与音乐，连线受各模型和节点能力限制。
+- 可用相同原始请求与相同编号查询本次受理情况。防重复仅在当前桌面进程内有效，不涵盖上游服务自己的重试或跨重启请求。
+
 ## 1.5.0：独立桌面助手与匹配 CLI / MCP
 
 1.5.0 新增可弹出、置顶和收回画布的桌面助手。它与画布共用会话及操作授权，
@@ -307,7 +510,7 @@ macOS 与 Windows 安装版已验证 CLI/MCP 连接、画布确认、角色和�
 
 ## 独立下载
 
-当前版本：`1.5.1`。配套归档：[starcanvas-cli-1.5.1.zip](https://github.com/Guan-XX003/StarCanvas/releases/download/v1.5.1/starcanvas-cli-1.5.1.zip)。
+当前版本：`1.5.1`。独立工具包名为 `starcanvas-cli-1.5.1.zip`，请配合 v1.5.1-release 的 App 使用。
 
 CLI/MCP 可以单独解压，不需要放在 App 安装目录内，但调用时仍需要桌面应用正在
 运行。请使用与 App 同版本的工具包，不要混用旧版客户端。
@@ -501,7 +704,8 @@ MCP Server 的 stdout 只输出 JSON-RPC 消息；工具错误作为 MCP 结果�
 不返回远程、blob/data 或本地文件路径。结果文件须通过上述独立导出审批；
 生成素材输入须经过上述范围授权，不能凭路径/URL 字符串自行读取。
 
-当前尚未覆盖：文本生成、音频/TTS/音乐、通义专用节点、天玑人像组创建/认证管理、
+方案支持普通 Seedance、兼容 TTS 配音和 Suno 新建歌曲。
+当前尚未覆盖文本生成、音频转写、音色克隆、歌曲续写与翻唱、通义专用节点、天玑人像组创建/认证管理、
 任意节点或任意设置修改、项目导入导出、媒体编辑和账号操作。
 已接通的节点/连线修改限于上述结构化计划与支持范围，不能执行任意 Electron IPC。
 
@@ -519,7 +723,7 @@ MCP Server 的 stdout 只输出 JSON-RPC 消息；工具错误作为 MCP 结果�
 
 `operation submit` / `starcanvas_submit_operation` 新增 `canvas.plan.generate`，
 arguments 只接受 `planId`、`nodeId`，并须提供该方案的 `projectId` 和新的
-`idempotencyKey`。只能使用同一调用方已经执行的方案及其影响范围内的图片/视频
+`idempotencyKey`。只能使用同一调用方已经执行的方案及其影响范围内的图片、普通视频、即梦、配音或音乐
 生成节点；不能传提示词、路径、URL、模型或确认标志来绕过画布预览。
 
 App 会重新显示当前有效提示词、参数和精确素材节点，并单独确认发送内容及本次
@@ -528,4 +732,4 @@ App 会重新显示当前有效提示词、参数和精确素材节点，并单�
 不代表上游受理、生成完成或结果已经保存。用返回的 nodeId 查询原任务；观察失败
 不能自动换 idempotencyKey 重发。同一键只查询/重放原请求身份。
 
-此功能需要 1.4.9 App 与匹配工具包；旧便携客户端不具备该能力。
+本节新增的节点和素材放置需要同一开发分支的 App 与工具包。先检查工具列表和当前项目能力。

@@ -1,5 +1,6 @@
 /** 设置-基础 标签页。自 WanJuanAppRoot 抽出，props 传入，行为不变。 */
 import { jsx, jsxs } from "react/jsx-runtime";
+import { AgentConnectionCard } from "./agent-connection-card";
 import { Trash2 } from "lucide-react";
 import { invalidateAssistantPreferencePersistence } from "../lib/assistant-preferences";
 declare const chrome: any;
@@ -386,6 +387,7 @@ export function WanJuanSettingsBasicTab({
 		                              ],
 		                            }),
 			                          }),
+			                          jsx(AgentConnectionCard, {language:appLanguage}),
 			                          false &&
 		                          jsxs(`div`, {
 	                            className: `group bg-[#1a1a1a] rounded-xl overflow-hidden transition-all duration-300 pb-4 shadow-sm border border-[#222] wanjuan-settings-card`,

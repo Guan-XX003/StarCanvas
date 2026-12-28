@@ -1,6 +1,8 @@
 import {wanjuanStripRuntimeNodeData} from './node-runtime-contract';
 import {canvasNodeTaskBusy} from './canvas-generation-preflight';
 import {wanjuanCollectNodeReferenceMedia,wanjuanNodeTextValue} from './reference-media';
+import {initializeSound} from './canvas-media-fields';
+import {describeCanvasSound} from './canvas-sound-generation';
 import {createApplicationGenerationExecution} from './application-generation-execution';
 
 const fail=(code:string):never=>{throw Object.assign(new Error(code),{code});};
@@ -18,7 +20,7 @@ function nodeSignature(node:any,running=false){
  return canonical({id:node?.id,type:node?.type,data:Object.fromEntries(Object.entries(data).filter(([k])=>!running||!taskFields.has(k)))});
 }
 const edgeSignature=(edges:any[])=>canonical(edges.map(e=>Object.fromEntries(['id','source','target','sourceHandle','targetHandle'].map(k=>[k,e[k]??null]))));
-const hasResult=(node:any)=>['imageUrl','videoUrl','resultData','images','videoVersions','imageVersions'].some(k=>{
+const hasResult=(node:any)=>['imageUrl','videoUrl','audioUrl','sunoClips','resultData','images','videoVersions','imageVersions'].some(k=>{
  const v=node.data?.[k];return Array.isArray(v)?v.length>0:!!v;
 });
 
@@ -34,16 +36,24 @@ type Owner={getNodes:()=>any[];getEdges:()=>any[];prepareNode:(type:string,posit
  */
 export async function prepareCanvasPlanGeneration(nodeId:string,owner:Owner){
  const nodes=owner.getNodes(),edges=owner.getEdges(),target=nodes.find(n=>n.id===nodeId);
- if(!target||!['promptNode','videoNode'].includes(target.type))fail('PLAN_NODE_UNSUPPORTED');
+ if(!target||!['promptNode','videoNode','seedanceNode','audioNode','musicNode'].includes(target.type))fail('PLAN_NODE_UNSUPPORTED');
  if(canvasNodeTaskBusy(target))fail('PLAN_NODE_BUSY');
  if(target.data?.selectedContextResources?.length||target.data?.seedanceMode==='tianji')fail('OPERATION_MEDIA_UNSUPPORTED');
- const kind=target.type==='promptNode'?'image':'video',incoming=edges.filter(e=>e.target===nodeId);
+ const seedance=target.type==='seedanceNode',sound=['audioNode','musicNode'].includes(target.type);
+ if(target.data.relaySelection||seedance&&(target.data.enableWebSearch||target.data.seedanceMode!=='official'))fail('OPERATION_MEDIA_UNSUPPORTED');
+ const kind=sound?(target.type==='musicNode'?'music':'audio'):target.type==='promptNode'?'image':'video',incoming=edges.filter(e=>e.target===nodeId);
  const references:any[]=[],types:string[]=[],text:string[]=[],sourceChecks=new Map<string,string>();
  for(const edge of incoming){
   const source=nodes.find(n=>n.id===edge.source);
-  if(!source||!['textNode','imageNode','promptNode','videoNode'].includes(source.type))fail('PLAN_REFERENCE_UNAVAILABLE');
+  if(!source||sound&&source.type!=='textNode'||!['textNode','imageNode','promptNode','videoNode'].includes(source.type)&&!(seedance&&source.type==='audioNode'))fail('PLAN_REFERENCE_UNAVAILABLE');
   if(canvasNodeTaskBusy(source))fail('PLAN_NODE_BUSY');
   if(source.data?.selectedContextResources?.length||['seedanceAssetId','tianjiPortraitAssetId','arkTrustedAssetId','isTianjiPortrait'].some(k=>source.data?.[k]))fail('OPERATION_MEDIA_UNSUPPORTED');
+  if(source.type==='audioNode'){
+   if(!source.data.audioUrl)fail('OPERATION_MEDIA_NOT_READY');
+   types.push('audio');references.push({nodeId:source.id,type:'audio'});
+   sourceChecks.set(source.id,nodeSignature(source));continue;
+  }
+  if(sound&&(!source.data.text?.trim()||source.data.audioUrl||source.data.imageUrl||source.data.videoUrl))fail('OPERATION_MEDIA_NOT_READY');
   const media=wanjuanCollectNodeReferenceMedia(source,edge.sourceHandle);
   if(source.type!=='textNode'&&!media.images.length&&!media.videos.length)fail('OPERATION_MEDIA_NOT_READY');
   // The normal video hook uses imageUrl for these source types. Refuse a
@@ -56,9 +66,10 @@ export async function prepareCanvasPlanGeneration(nodeId:string,owner:Owner){
  }
  if(types.length>15||kind==='image'&&types.includes('video'))fail('OPERATION_MEDIA_UNSUPPORTED');
  const rawPrompt=String(target.data?.prompt||''),combined=[...text,rawPrompt].join('\n');
- const prompt=kind==='image'?combined.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200d\ufeff]/g,'').trim().slice(0,6000):combined;
+ if(kind==='audio'&&text.length>1)fail('OPERATION_MEDIA_UNSUPPORTED');
+ const prompt=kind==='audio'?(text[0]||rawPrompt).trim():kind==='music'?(rawPrompt||text.join('\n')).trim():kind==='image'?combined.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200d\ufeff]/g,'').trim().slice(0,6000):combined;
  if(!prompt.trim())fail('OPERATION_PARAMETER_UNAVAILABLE');
- const data=target.data,args=kind==='image'?{prompt,model:data.selectedModel||'',size:data.imageSizeMode==='resolution'?data.imageResolution:data.imageSize||'1K',aspectRatio:data.aspectRatio}:
+ const data=target.data,args=seedance?{prompt,model:data.selectedModel,resolution:/^\d+x\d+$/i.test(data.size)?data.size:data.selectedResolution,duration:Number(data.selectedSeconds),aspectRatio:data.size}:kind==='image'?{prompt,model:data.selectedModel||'',size:data.imageSizeMode==='resolution'?data.imageResolution:data.imageSize||'1K',aspectRatio:data.aspectRatio}:
   {prompt,model:data.selectedModel||'',resolution:data.videoParameterMode==='exact-resolution'?data.size:data.selectedVideoQuality,duration:Number(data.selectedSeconds),aspectRatio:data.selectedAspectRatio};
  const original=nodeSignature(target),originalEdges=edgeSignature(incoming),branch=hasResult(target);
  function unchangedOriginal(){
@@ -66,10 +77,10 @@ export async function prepareCanvasPlanGeneration(nodeId:string,owner:Owner){
   if(!live||canvasNodeTaskBusy(live)||nodeSignature(live)!==original||edgeSignature(owner.getEdges().filter(e=>e.target===nodeId))!==originalEdges)fail('PLAN_STALE');
   for(const [id,signature]of sourceChecks)if(nodeSignature(current.find(n=>n.id===id))!==signature)fail('PLAN_STALE');
  }
- let described=await owner.describe(kind,args,target,types);unchangedOriginal();
+ let described:any=sound?describeCanvasSound(target,prompt):await owner.describe(kind,args,target,types);unchangedOriginal();
  // The existing generic video sender joins multiple text sources with its
  // legacy newline+tab separator. Show its actual prompt, not a prettier one.
- const actualVideoPrompt=text.length?text.join(described.requestPreview?'\n\t\t':'\n')+'\n'+rawPrompt:rawPrompt;
+ const actualVideoPrompt=text.length?text.join(described.requestPreview?'\n\t\t':seedance?'\n\t':'\n')+'\n'+rawPrompt:rawPrompt;
  if(kind==='video'&&actualVideoPrompt!==prompt){described=await owner.describe(kind,{...args,prompt:actualVideoPrompt},target,types);unchangedOriginal();}
  const {nodeFields,effectiveArguments,privateBinding,privateProviderBinding,...publicReview}=described;
  const fields={...nodeFields,prompt:rawPrompt},effective={...effectiveArguments,prompt:rawPrompt};
@@ -86,7 +97,8 @@ export async function prepareCanvasPlanGeneration(nodeId:string,owner:Owner){
   let expected:any;
   if(branch){
    expected=owner.prepareNode(target.type,{x:target.position.x+360,y:target.position.y},{__nodeId:id,...fields});
-   expected={...expected,data:{...expected.data,...fields,...(data.selectedApiConfigId?{selectedApiConfigId:data.selectedApiConfigId}:{}),...(data.apiConfigId?{apiConfigId:data.apiConfigId}:{})}};
+   if(sound)expected=initializeSound(expected);
+   expected={...expected,data:{...expected.data,...fields,...(seedance?{seedanceNode:true}:{}),...(data.selectedApiConfigId?{selectedApiConfigId:data.selectedApiConfigId}:{}),...(data.apiConfigId?{apiConfigId:data.apiConfigId}:{})}};
   }else expected={...before.nodes.find(n=>n.id===id),data:{...before.nodes.find(n=>n.id===id).data,...fields,manuallyStopped:false}};
   const expectedSignature=nodeSignature(expected,true),expectedEdges=edgeSignature(approvedEdges);
   // One owner commit, with no asynchronous gap after the last scope check.

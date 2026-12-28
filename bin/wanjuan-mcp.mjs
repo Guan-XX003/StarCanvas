@@ -1,2 +1,3 @@
 #!/usr/bin/env node
-import "./starcanvas-mcp.mjs";
+import {startMcp} from "./starcanvas-mcp.mjs";
+startMcp();

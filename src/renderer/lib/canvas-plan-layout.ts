@@ -1,4 +1,4 @@
-import {CANVAS_PLANNING_NEW_BOUNDS} from '../../../electron/shared/canvas-planning-protocol.mjs';
+import {canvasPlanningBounds} from '../../../electron/shared/canvas-planning-protocol.mjs';
 /** Fit conservative expanded editor bounds, not only ReactFlow's small media
  * card. Reserve an actual visible float when possible; this changes viewport
  * only, never node positions, project content or plan authority.
@@ -16,7 +16,7 @@ export function canvasPlanFocusViewport(nodes:any[],area:{width:number;height:nu
  if(width<100||height<100)return null;
  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
  for(const n of nodes){
-  const base=n.type==='textNode'?CANVAS_PLANNING_NEW_BOUNDS.text:n.type==='promptNode'?CANVAS_PLANNING_NEW_BOUNDS.image:n.type==='videoNode'?CANVAS_PLANNING_NEW_BOUNDS.video:CANVAS_PLANNING_NEW_BOUNDS.reference;
+  const base=canvasPlanningBounds(n.type);
   const w=Math.max(Number(n.style?.width)||Number(n.measured?.width)||0,base.width),h=Math.max(Number(n.style?.height)||Number(n.measured?.height)||0,base.height);
   minX=Math.min(minX,n.position.x);minY=Math.min(minY,n.position.y);maxX=Math.max(maxX,n.position.x+w);maxY=Math.max(maxY,n.position.y+h);
  }

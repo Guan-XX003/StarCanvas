@@ -228,6 +228,11 @@ export const WanJuanSunoMusicNode = reactMemo(({ id: nodeId, data: nodeData }: a
       : "audio";
 
   useEffect(() => {
+    setCustomMode(!!data.customMode);setInstrumental(!!data.instrumental);
+    setMv(data.sunoMv||data.mv||SUNO_DEFAULT_MV);setPrompt(data.prompt??'');
+    setTags(data.tags??'');setTitle(data.title??'');
+  },[data.customMode,data.instrumental,data.sunoMv,data.mv,data.prompt,data.tags,data.title]);
+  useEffect(() => {
     updateNodeData(nodeId, {
       sunoAction: action, customMode, instrumental, sunoMv: mv, prompt, tags, title,
       continueClipId, continueAt, referenceClipId, coverAudioUrl, nodeKind: "music",

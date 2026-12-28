@@ -5,7 +5,7 @@ function getApplicationOperationService(){
  if(!service){const currentMedia=require('./application-media-broker.cjs').createApplicationMediaBroker({call,output:require('./application-media-output.cjs').createApplicationMediaOutput(),input:require('./application-media-input.cjs').createApplicationMediaInput()});media=currentMedia;service=require('./application-operation-workflow.cjs').createApplicationOperationWorkflowService(createApplicationOperationService({
   prepare:value=>currentMedia.prepare(value),commit:value=>currentMedia.commit(value),release:value=>currentMedia.release(value),
   notify,
- }),{notify});}
+ }),{notify,inspect:value=>call('workflowCheck',value)});}
  return service;
 }
 async function call(method,value){

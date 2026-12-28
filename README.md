@@ -40,6 +40,12 @@ StarCanvas是一款强大的本地桌面 AI 创作工作台，专为现代 AI �
 
 ## 🚀 代表功能
 
+### 智能体接入
+
+在「设置 → 基础 → 智能体接入」中，可为检测到的豆包工作、WorkBuddy、TRAE 和 Qoder 本机技能目录安装连接技能。客户端需要支持本地执行，并可能要求单独授权。
+
+通过 [CLI 和 MCP](docs/AUTOMATION_CLI.md) 的 [32 个工具](docs/AGENT_CAPABILITIES.md)，可以新建项目、编排节点、执行工作流、管理素材和恢复项目副本。应用方案和付费生成分开确认。详见[接入指南](docs/AGENT_CONNECTIONS.md)。
+
 ### 📐 节点式画布
 基于 XYFlow 的可视化编辑器，支持文本、图片、视频、音频、音乐等多种创作节点，轻松搭建复杂的多步骤 AI 工作流。
 
@@ -101,12 +107,14 @@ StarCanvas是一款强大的本地桌面 AI 创作工作台，专为现代 AI �
 
 ### 支持平台
 
+本次双端正式版标签为 [v1.5.1-release](https://github.com/Guan-XX003/StarCanvas/releases/tag/v1.5.1-release)。已安装早期 macOS 1.5.1 的用户请手动下载本次更新，并一起更新独立 CLI。Mac 包使用临时签名，未经 Apple 公证。Windows 安装包未签名。
+
 | 平台 | 架构 | 下载 |
 |------|------|------|
-| macOS | Apple Silicon (arm64) | [StarCanvas-1.5.1-arm64.dmg](https://github.com/Guan-XX003/StarCanvas/releases/download/v1.5.1/StarCanvas-1.5.1-arm64.dmg) |
-| Windows | x64 | [StarCanvas-1.5.0-x64.exe](https://github.com/Guan-XX003/StarCanvas/releases/download/v1.5.0/StarCanvas-1.5.0-x64.exe) |
+| macOS | Apple Silicon (arm64) | [StarCanvas-1.5.1-arm64.dmg](https://github.com/Guan-XX003/StarCanvas/releases/download/v1.5.1-release/StarCanvas-1.5.1-arm64.dmg) |
+| Windows | x64 | [StarCanvas-1.5.1-x64.exe](https://github.com/Guan-XX003/StarCanvas/releases/download/v1.5.1-release/StarCanvas-1.5.1-x64.exe) |
 
-CLI / MCP 独立下载：[starcanvas-cli-1.5.1.zip](https://github.com/Guan-XX003/StarCanvas/releases/download/v1.5.1/starcanvas-cli-1.5.1.zip)
+CLI / MCP 独立下载：[starcanvas-cli-1.5.1.zip](https://github.com/Guan-XX003/StarCanvas/releases/download/v1.5.1-release/starcanvas-cli-1.5.1.zip)
 
 CLI 主命令为 `starcanvas`，MCP 服务为 `starcanvas-mcp`；旧 `wanjuan` 名称暂时保留为兼容别名。
 

@@ -89,6 +89,33 @@ try {
   });
   assert.equal(legacy.status, 0, legacy.stderr);
   assert.match(legacy.stdout, /StarCanvas CLI/);
+  for(const [action,extra,expected] of [['list',[],{}],['create',['--name','新项目'],{name:'新项目'}],['open',['--target','another'],{targetId:'another'}]]){
+    const result=await runCli(['project',action,...(action==='list'?[]:['--project','default','--request-id','qa-project-value-0001']),...extra],env);
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(requests.at(-1).body.operation,'projects.'+action);
+    assert.deepEqual(requests.at(-1).body.arguments,expected);
+  }
+  assert.notEqual((await runCli(['project','create','--name','only'],env)).status,0);
+  const placement={ticketId:'QA_TICKET',references:['reference-11111111-2222-4333-8444-555555555555'],position:{x:100,y:200}};
+  const placeArgs={projectId:'QA_PROJECT',idempotencyKey:'qa-canvas-place-00001',...placement};
+  const place=await runCli(['canvas','place','--json',JSON.stringify(placeArgs)],env);
+  assert.equal(place.status,0,place.stderr);
+  assert.deepEqual(requests.at(-1).body,{operation:'canvas.media.place',projectId:'QA_PROJECT',idempotencyKey:placeArgs.idempotencyKey,arguments:placement});
+  const countBeforeInvalid=requests.length;
+  for(const references of [[],['file:///x'],['reference-'+'a'.repeat(36)]]){
+    assert.notEqual((await runCli(['canvas','place','--json',JSON.stringify({...placeArgs,references})],env)).status,0);
+  }
+  assert.equal(requests.length,countBeforeInvalid);
+  const canvasArgs = {projectId:'QA_PROJECT',planId:'QA_PLAN',idempotencyKey:'qa-canvas-generate-0001',nodeId:'image1'};
+  const generation = await runCli(['canvas','generate','--json',JSON.stringify(canvasArgs)],env);
+  assert.equal(generation.status,0,generation.stderr);
+  assert.deepEqual(requests.at(-1).body,{operation:'canvas.plan.generate',projectId:'QA_PROJECT',
+    idempotencyKey:canvasArgs.idempotencyKey,arguments:{planId:'QA_PLAN',nodeId:'image1'}});
+  const before=requests.length;
+  for(const args of [{...canvasArgs,confirmed:true},{...canvasArgs,projectId:''},{...canvasArgs,idempotencyKey:'x'},{...canvasArgs,nodeId:null}]){
+    assert.notEqual((await runCli(['canvas','generate','--json',JSON.stringify(args)],env)).status,0);
+  }
+  assert.equal(requests.length,before);
 } finally {
   await new Promise((resolve) => server.close(resolve));
   fs.rmSync(tempRoot, { recursive: true, force: true });

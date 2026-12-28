@@ -2,6 +2,7 @@ import {parseApplicationOperationRequest,applicationOperationErrorCode,isApplica
 import {applicationOperationMetadata} from '../../../electron/shared/application-operation-policy.mjs';
 import {applicationMediaImportReview,applicationReferenceMetadata} from '../../../electron/shared/application-media-contract.mjs';
 import {applicationTianjiPortraitMetadata} from './application-tianji-portraits';
+import {inspectCanvasWorkflow} from './canvas-workflow-check';
 import {validGenerationSubmissionId} from '../../../electron/shared/assistant-generation-task.mjs';
 import type {createCanvasPlanController} from './canvas-operation-plan';
 
@@ -14,12 +15,13 @@ const fail=(code:string):never=>{throw Object.assign(new Error(code),{code});};
  * canvas owner and consumes a main-owned one-shot grant immediately beforehand.
  * Resources and nonces are volatile and never saved in project/chat documents.
  */
-export function createApplicationOperationDispatcher({getProjectId,getProjects,getCanvas,getAutomation,consume,getInternalScope=()=>null,getLocalActions=()=>null,getTaskReader=()=>null,getTaskExporter=()=>null,now=Date.now}:{
+export function createApplicationOperationDispatcher({getProjectId,getProjects,getCanvas,getAutomation,consume,getInternalScope=()=>null,getLocalActions=()=>null,getTaskReader=()=>null,getWorkflowRecords=()=>[],getTaskExporter=()=>null,now=Date.now}:{
  getProjectId:()=>string;getProjects:()=>{id:string}[];getCanvas:()=>Canvas|null;
  getAutomation:()=>any;consume:(requestId:string,nonce:string)=>Promise<any>;now?:()=>number;
  getInternalScope?:(owner:string)=>{owner:string;selected:boolean;selectionVersion:number;projectId:string}|null;
  getLocalActions?:()=>any;
  getTaskReader?:()=>any;
+ getWorkflowRecords?:()=>any[];
  getTaskExporter?:()=>any;
 }) {
  const tickets=new Map<string,Resource>(),plans=new Map<string,Resource>(),reservations=new Map<string,Reservation>(),referenceCommits=new Map<string,Reservation>();
@@ -50,10 +52,17 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
   if(reservations.size+referenceCommits.size>=64||tickets.size>=64||plans.size>=32)fail('OPERATION_LIMIT');
   const request=parseApplicationOperationRequest(input),{operation,projectId,arguments:a}=request;
   const r:Reservation={actor,request,expiresAt,selectionVersion:ownerScope(actor,request,selectionVersion)};let review:any={kind:'metadata'};
-  if(operation.startsWith('app.preferences.')||operation==='app.navigate'){
+  if(operation.startsWith('app.preferences.')||operation==='app.navigate'||operation.startsWith('library.')||operation.startsWith('projects.')&&operation!=='projects.list'){
    r.localActions=getLocalActions();if(!r.localActions)fail('OPERATION_CONFIGURATION_REQUIRED');
    if(projectId&&getProjectId()!==projectId)fail('PLAN_STALE');
-   r.localPlan=r.localActions.prepare(operation,a);review=r.localPlan.review;
+   r.localPlan=await r.localActions.prepare(operation,a);review=r.localPlan.review;
+  }else if(operation==='canvas.media.place'){
+   const ticket=resource(tickets,a.ticketId,actor,projectId);
+   r.api=canvas(projectId,ticket.api);r.api.validateRead(a.ticketId);
+   if(typeof mediaExecutionKey!=='string'||!/^[a-f0-9]{64}$/.test(mediaExecutionKey))fail('OPERATION_MEDIA_SCOPE_REQUIRED');
+   r.referenceMedia=applicationReferenceMetadata(a.references,referenceMedia);r.mediaExecutionKey=mediaExecutionKey;
+   if(r.referenceMedia[0].expiresAt<=now())fail('OPERATION_EXPIRED');
+   review={kind:operation,media:r.referenceMedia[0],position:a.position};
   }else if(operation==='canvas.plan.generate'){
    const p=resource(plans,a.planId,actor,projectId);r.api=canvas(projectId,p.api);r.api.validateGenerationTarget(a.planId,a.nodeId);
    const api=getAutomation();if(typeof api?.prepareCanvasGeneration!=='function')fail('PLAN_CANVAS_NOT_READY');
@@ -133,7 +142,17 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
   // Main, not the model/transport, supplies the private verified local sources.
   const refs=applicationReferenceMetadata(r.request.arguments.references,referenceMedia,true);
   for(let i=0;i<refs.length;i++){const {source,...metadata}=refs[i];if(JSON.stringify(metadata)!==JSON.stringify(r.referenceMedia![i])||metadata.expiresAt<=now())fail('OPERATION_MEDIA_INVALID');}
-  referenceCommits.delete(requestId);return executeGeneration(r,refs);
+  referenceCommits.delete(requestId);
+  if(r.request.operation==='canvas.media.place'){
+   const {projectId,arguments:a}=r.request,api=canvas(projectId,r.api);
+   ownerScope(r.actor,r.request,r.selectionVersion);
+   resource(tickets,a.ticketId,r.actor,projectId);api.validateRead(a.ticketId);
+   const preview=api.previewMedia(a.ticketId,a.position,refs[0]);
+   const result=api.execute(preview.planId);
+   plans.set(preview.planId,{actor:r.actor,projectId,api,expiresAt:preview.expiresAt,value:{preview,ticketId:a.ticketId,applied:true}});
+   return result;
+  }
+  return executeGeneration(r,refs);
  }
  async function commit({requestId,nonce}:{requestId:string;nonce:string}){
   const r=reservations.get(requestId);if(!r||closed||now()>=r.expiresAt)fail('OPERATION_EXPIRED');
@@ -158,10 +177,14 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
      ...(validGenerationSubmissionId(result.submissionId)?{taskReference:{version:1,projectId,nodeId:result.nodeId,submissionId:result.submissionId}}:{})};
    }finally{api.discard(r.ticketId!);}
   }
+  if(operation==='canvas.media.place'){
+   resource(tickets,a.ticketId,r.actor,projectId);canvas(projectId,r.api).validateRead(a.ticketId);
+   referenceCommits.set(requestId,r);return {referencesReady:true};
+  }
   if(operation==='media.import'||operation==='media.reference.release'){if(operation==='media.import'&&getProjectId()!==projectId)fail('PLAN_STALE');return {ready:true};}
   if(r.exportPlan){const guard=()=>{if(closed||getTaskExporter()!==r.taskExporter||getProjectId()!==projectId)fail('PLAN_STALE');ownerScope(r.actor,r.request,r.selectionVersion);};return r.exportPlan.commit(guard);}
   if(r.localPlan){
-   const guard=()=>{if(closed||getLocalActions()!==r.localActions||projectId&&getProjectId()!==projectId)fail('PLAN_STALE');ownerScope(r.actor,r.request,r.selectionVersion);};
+   const guard=()=>{if(closed||now()>=r.expiresAt||getLocalActions()!==r.localActions||projectId&&getProjectId()!==projectId)fail('PLAN_STALE');ownerScope(r.actor,r.request,r.selectionVersion);};
    return r.localPlan.commit(guard);
   }
   if(operation.startsWith('generation.')){
@@ -203,7 +226,12 @@ export function createApplicationOperationDispatcher({getProjectId,getProjects,g
  }
  async function envelope(action:()=>unknown){try{return {ok:true,value:await action()};}catch(error){return {ok:false,code:applicationOperationErrorCode(error)};}}
  return {prepare,commit,completeGeneration,release,
-  bridge:{prepare:(value:any)=>envelope(()=>prepare(value)),commit:(value:any)=>envelope(()=>commit(value)),completeGeneration:(value:any)=>envelope(()=>completeGeneration(value)),release:(value:any)=>envelope(()=>release(value)),activeProject:()=>envelope(()=>getProjectId())},
+  bridge:{workflowCheck:(input:any)=>envelope(()=>{
+   prune();
+   const {planId,projectId,nodeId}=input;
+   const p=resource(plans,planId,'external',projectId);
+   return inspectCanvasWorkflow(input,p.api.workflowNodes(planId,nodeId),getWorkflowRecords());
+  }),prepare:(value:any)=>envelope(()=>prepare(value)),commit:(value:any)=>envelope(()=>commit(value)),completeGeneration:(value:any)=>envelope(()=>completeGeneration(value)),release:(value:any)=>envelope(()=>release(value)),activeProject:()=>envelope(()=>getProjectId())},
   close(){closed=true;for(const id of [...reservations.keys(),...referenceCommits.keys()])release({requestId:id});for(const [id,r]of tickets)r.api.discard(id);for(const [id,r]of plans)r.api.discardPreview(id);tickets.clear();plans.clear();},
  };
 }

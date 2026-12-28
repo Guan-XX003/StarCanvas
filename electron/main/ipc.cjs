@@ -2,7 +2,7 @@
 // 含来源信任校验(rejectUntrustedIpc)与全部 wanjuan:* 通道。
 const path = require("node:path");
 const fs = require("node:fs");
-const { ipcMain, dialog, BrowserWindow } = require("./electron-refs.cjs");
+const { app, ipcMain, dialog, BrowserWindow } = require("./electron-refs.cjs");
 const { getDesktopBaseUrl } = require("./runtime-state.cjs");
 const { appendDesktopLog, formatErrorMessage } = require("./logging.cjs");
 const { sanitizeFilename } = require("./utils/paths.cjs");
@@ -232,6 +232,48 @@ function registerDesktopIpc() {
   // endpoint before advertising cloud projects. An explicit local kill switch
   // is retained for recovery and isolated tests.
   const cloudProjects = createCloudProjectBridge({ enabled: process.env.WANJUAN_EXPERIMENTAL_CLOUD_PROJECTS !== "0" });
+
+  const agents = require('./agent-connection.cjs');
+  let checking, exporting=false;
+  ipcMain.handle('wanjuan:agent-connection', async (event, action) => {
+    const blocked = rejectUntrustedIpc(event, 'wanjuan:agent-connection');
+    if (blocked) return blocked;
+    try {
+      const options = agents.localOptions(app);
+      if(action==='discover'||action?.kind==='installSkill'){
+        const skills=require('./agent-skill-install.cjs');
+        // Profile roots and executable paths always come from this process.
+        const local={...options,platform:process.platform,home:app.getPath('home'),
+          appData:app.getPath('appData'),localData:process.env.LOCALAPPDATA};
+        if(process.env.STARCANVAS_ISOLATED_CANDIDATE_QA==='1'||process.env.WANJUAN_TEST_USER_DATA_PATH){
+          local.home=path.join(options.userData,'agent-test-home');
+          local.appData=path.join(local.home,'AppData');
+          local.localData=path.join(local.home,'Local');
+        }
+        if(action==='discover') return {ok:true,targets:skills.scan(local)};
+        if(!event.sender?.mainFrame || event.senderFrame!==event.sender.mainFrame) return {ok:false,stage:'missing'};
+        return await skills.install(local,action.id);
+      }
+      if (action==='config') return {ok:true,config:agents.connectionFor(options)};
+      if (action==='check') {
+        checking ??= agents.probeConnection(options).finally(()=>{checking=undefined;});
+        return await checking;
+      }
+      if (!['doubao','workbuddy'].includes(action) || exporting) return {ok:false,stage:'export'};
+      exporting=true;
+      try {
+        const target = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+          title:'保存本机智能体接入包', defaultPath:'StarCanvas-'+action+'.zip',
+          filters:[{name:'ZIP',extensions:['zip']}]
+        });
+        if(target.canceled || !target.filePath) return {ok:false,canceled:true};
+        if(path.extname(target.filePath).toLowerCase()!=='.zip') return {ok:false,stage:'export'};
+        await fs.promises.writeFile(target.filePath,agents.agentKit(action,options),{flag:'wx',mode:0o600});
+        return {ok:true};
+      } catch (error) { return {ok:false,stage:error.code==='EEXIST'?'exists':'export'}; }
+      finally { exporting=false; }
+    } catch { return {ok:false,stage:'bridge'}; }
+  });
 
   ipcMain.handle("wanjuan:check-for-updates", async (event) => {
     const blocked = rejectUntrustedIpc(event, "wanjuan:check-for-updates");
