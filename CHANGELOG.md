@@ -1,12 +1,17 @@
 # Changelog
 
-## 1.5.1 - 2026-12-01
+## 1.5.1 - 2026-12-28
+
+- Added one-click local skill installation for supported Doubao Work, WorkBuddy, TRAE and Qoder profiles. Client permissions and local execution support are required.
+- Expanded CLI/MCP to 32 tools for creating projects, arranging nodes, reviewing workflows, exporting results, managing resources and restoring a checkpoint as a separate copy. Chargeable operations still require confirmation.
+- Improved model discovery, canvas interactions and Jimeng video controls.
+- This cross-platform build uses the tag v1.5.1-release. Users of the earlier macOS-only 1.5.1 must download the new build manually. macOS uses ad-hoc signing without notarization. Windows is unsigned.
 
 - Unified the canvas failure action and task-list inspection in the assistant. Historical records are read-only; supported live-node repairs require explicit review and confirmation.
 - Added a built-in offline user guide in Settings and the assistant menu. Supported how-to questions open the relevant local chapter without a model connection.
 - Added read-only relay catalog scanning and reviewed batch import. Same-name models can coexist by connection; existing nodes and defaults are not replaced.
 - Consolidated model and connection settings. Existing configurations are retained; first-party templates and the account-managed relay are opt-in.
-- Updated the matching CLI/MCP package version; permissions and tool names are unchanged.
+- Use the matching CLI/MCP archive from this release with the desktop application.
 
 ## 1.5.0 - 2026-11-17
 
